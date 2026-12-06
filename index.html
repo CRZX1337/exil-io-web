@@ -465,6 +465,9 @@ background: rgba(255, 255, 255, .04); color: #c6b6d8; cursor: pointer;
   .skin { width: 22px; height: 22px; }
   button.play { font-size: 16px; padding: 15px; }
 }
+  /* native app (iOS): the app has its own home screen, so the web menu card never shows */
+  body.app #menu .card { display: none; }
+  body.app #menu { background: transparent; }
 </style>
 </head>
 <body>
@@ -1544,6 +1547,24 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   try { const legacy = Object.keys(localStorage).filter((k) => k.startsWith("serpent."));
     for (const k of legacy) { const v = localStorage.getItem(k); if (v !== null && localStorage.getItem("exil." + k.slice(8)) === null) localStorage.setItem("exil." + k.slice(8), v); } } catch {}
 
+  /* ---------------- native app mode (the iOS app loads ?app=1) ----------------
+     The app has its own home screen (name, skin, settings), so this page skips the web
+     menu, joins as soon as the server says hello and reports what happens to the app
+     over window.webkit.messageHandlers.exil. Everything else stays exactly as it is. */
+  const params = new URLSearchParams(location.search);
+  const APP = params.get("app") === "1";
+  const appPost = (m) => { try { window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.exil && window.webkit.messageHandlers.exil.postMessage(m); } catch {} };
+  let appJoined = false;
+  if (APP) {
+    document.body.classList.add("app");
+    const qnm = params.get("name"), qsk = params.get("skin");
+    if (qnm) store.set("exil.name", qnm.slice(0, 16));
+    if (qsk) store.set("exil.skin", String(Math.max(0, Math.min(127, parseInt(qsk, 10) || 0))));
+    if (params.get("quality")) store.set("exil.quality", params.get("quality"));
+    if (params.get("renderer")) store.set("exil.renderer", params.get("renderer"));
+    appPost({ t: "ready" });
+  }
+
   /* ---------------- the memory block the renderers read ---------------- */
   const NS = 160, RING = 512, RMASK = RING - 1, MAXF = 8192, INTERP = 4; // INTERP: ticks behind the newest snapshot
   const HDR = 48, MINI = HDR + NS * 48, FOOD = MINI + (NS + 4) * 16, TRAIL = (FOOD + MAXF * 8 + 15) & ~15;
@@ -1608,6 +1629,17 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     });
   }
   const toWebGL = () => { location.href = location.pathname + "?renderer=webgl"; };
+  /* In the app there is nobody to click "Use WebGL instead" and no diagnostics worth showing:
+     fall back to WebGL on the spot, once per session, and tell the app about it. */
+  const appGpuFallback = () => {
+    if (!APP) return false;
+    try { if (sessionStorage.getItem("exil.app.gpu") === "1") return false; sessionStorage.setItem("exil.app.gpu", "1"); } catch {}
+    store.set("exil.renderer", "webgl");
+    appPost({ t: "gpu-fallback" });
+    const q = location.search.replace(/[?&]renderer=[^&]*/g, "");
+    location.replace(location.pathname + q);
+    return true;
+  };
   let R = null, gpuDown = false, gpuRestarts = 0;
   const touchDevice = matchMedia("(hover: none)").matches || navigator.maxTouchPoints > 0;
   if (want !== "webgl") {
@@ -1615,6 +1647,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     catch (e) {
       console.warn("WebGPU failed:", e);
       // a browser with no WebGPU at all has nothing to fix: Auto goes straight to WebGL
+      if (APP && appGpuFallback()) return;
       if (want !== "auto" || navigator.gpu) await gpuProblem("WebGPU isn't working", String(e && e.message || e));
       R = null;
       if (canvas.getContext("webgpu")) canvas.replaceWith(canvas.cloneNode()); // a failed WebGPU attempt holds the canvas
@@ -1628,7 +1661,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     r.device.lost.then((info) => {
       if (info.reason === "destroyed" || R !== r) return;
       if (touchDevice || document.hidden) restartGPU();
-      else gpuProblem("WebGPU stopped", `The graphics device was lost: ${info.message || "no reason given"}`).then(toWebGL);
+      else { if (APP && appGpuFallback()) return; gpuProblem("WebGPU stopped", `The graphics device was lost: ${info.message || "no reason given"}`).then(toWebGL); }
     });
     let shown = false; // a WebGPU error while playing: show the first one (the rest are usually the same)
     r.device.addEventListener("uncapturederror", (ev) => { if (!shown && R === r && !gpuDown) { shown = true; gpuProblem("WebGPU error", ev.error.message).then(toWebGL); } });
@@ -1644,6 +1677,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
         return;
       } catch (e) { console.warn("WebGPU restart failed:", e); await new Promise((ok) => setTimeout(ok, 400 * (i + 1))); }
     }
+    if (APP && appGpuFallback()) return;
     gpuProblem("WebGPU stopped", "The graphics device was lost and could not be started again.").then(toWebGL);
   }
   if (!R) R = createGL($("gl"), E);
@@ -1882,7 +1916,6 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   }
 
   /* ---------------- network ---------------- */
-  const params = new URLSearchParams(location.search);
   const DEFAULT_SERVER = "__SERVER_URL__";
   const serverURL = params.get("server") ||
     (/^https?:$/.test(location.protocol) && !location.hostname.endsWith("github.io") ? (location.protocol === "https:" ? "wss://" : "ws://") + location.host + location.pathname.replace(/[^/]*$/, "") + "ws"
@@ -1890,7 +1923,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
       : location.hostname.endsWith("github.io") ? "wss://crzx.space/exil-io/ws" : ""); // the GitHub copy: newest page, live server (no redirect)
   let ws = null, connected = false, retry = 0;
   const statusEl = $("net");
-  function setStatus(txt, cls) { statusEl.textContent = txt; statusEl.className = "net " + (cls || ""); }
+  function setStatus(txt, cls) { statusEl.textContent = txt; statusEl.className = "net " + (cls || ""); if (APP) appPost({ t: "net", text: txt, cls: cls || "" }); }
   function connect() {
     if (!serverURL) { setStatus("", ""); $("play").disabled = true; return; } // no server set up for this copy of the page
     setStatus("Connecting to server…");
@@ -1960,7 +1993,8 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   }
   function onMessage(d) {
     switch (d.getUint8(0)) {
-      case 1: WR = d.getFloat32(4, true); setStatus(`Online · ${d.getUint8(9)} player${d.getUint8(9) === 1 ? "" : "s"} playing`, "ok"); break;
+      case 1: WR = d.getFloat32(4, true); setStatus(`Online · ${d.getUint8(9)} player${d.getUint8(9) === 1 ? "" : "s"} playing`, "ok");
+        if (APP) { appPost({ t: "hello", players: d.getUint8(9) }); if (!appJoined) { appJoined = true; start(); } } break;
       case 2: onSnap(d); break;
       case 3: {
         board = { alive: d.getUint16(1, true), rank: d.getUint16(3, true), top: [] };
@@ -1991,7 +2025,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
         addChat(name || "Player", text);
         break;
       }
-      case 7: setStatus("The server is full right now — try again soon, or play offline", "bad"); state = "menu"; showMenu(); break;
+      case 7: setStatus("The server is full right now — try again soon, or play offline", "bad"); if (APP) appPost({ t: "full" }); state = "menu"; showMenu(); break;
     }
   }
 
@@ -2089,6 +2123,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     state = "dead";
     const len = Math.floor(m * 10), isBest = len > best;
     if (isBest) { best = len; store.set("exil.best.online", best); }
+    if (APP) appPost({ t: "death", len, kills: k, best });
     $("oLen").textContent = len; $("oKills").textContent = k; $("oBest").textContent = best; $("oBest").classList.toggle("new", isBest);
     showOver(killer !== 255 ? `Crashed into <b>${esc(nameOf(killer))}</b>` : "You hit the edge of the world");
     if (localShot && performance.now() - localShot.t < 1500) deathShot.img = localShot.img; // already taken: no new copy
@@ -2634,6 +2669,9 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   window.__exil = { renderer: () => R.name, get device() { return R.device; }, state: () => ({ connected, me, state, foodHigh, alive: [...alive].reduce((a, b) => a + b, 0) }),
                       dbg: () => ({ me, hx, hy, ha, shown, trail, hdrF, hdrU, frameOut, pcOf, segN, mass, RING, interpT, estTick, hist, ahead: aheadNow, touching, board, mini: miniList, WR, newest: Math.max(...hist.map((h) => h.length ? h[h.length - 1].t : 0)), rt: lastRt }), // drawn state, for tests
                       head: () => (me >= 0 ? { x: hx[me], y: hy[me], a: ha[me], pred: pred.on, err: pred.err } : null) };
+  if (APP) window.exilApp = { again: () => start(), home: () => toMenu(),
+    setName: (n) => { nameEl.value = String(n || "").slice(0, 16); },
+    setSkin: (i) => pickSkin(Math.max(0, Math.min(127, parseInt(i, 10) || 0))) };
   requestAnimationFrame((t) => { last = t; frame(t); });
 })();
 </script>
