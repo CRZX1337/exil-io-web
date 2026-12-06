@@ -109,7 +109,14 @@ fi
 systemctl reload nginx
 
 say "check over HTTPS"
-code=$(curl -s -o /dev/null -w '%{http_code}' "https://$DOMAIN$PREFIX/status")
-echo "https://$DOMAIN$PREFIX/status -> $code"
+# a graceful reload lets the old workers finish their connections, so the first requests may
+# still be answered by the previous config: give it a few tries before calling it broken
+code=000
+for i in $(seq 1 10); do
+  code=$(curl -s -o /dev/null -w '%{http_code}' "https://$DOMAIN$PREFIX/status")
+  echo "https://$DOMAIN$PREFIX/status -> $code (try $i)"
+  [ "$code" = 200 ] && break
+  sleep 2
+done
 [ "$code" = 200 ] || { echo "public route did not answer 200"; exit 1; }
 free -m | head -2

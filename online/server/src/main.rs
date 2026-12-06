@@ -770,7 +770,7 @@ async fn main() {
         }))
         .route("/ws", get(ws_route))
         .with_state(app);
-    println!("exil.io server on :{port} · {bots} bots · {}", machine_info());
+    println!("exil-io server on :{port} · {bots} bots · {}", machine_info());
     let bind = std::env::var("BIND").unwrap_or_else(|_| "0.0.0.0".into()); // 127.0.0.1 behind a reverse proxy
     let listener = tokio::net::TcpListener::bind((bind.as_str(), port)).await.expect("port in use?")
         .tap_io(|tcp| { let _ = tcp.set_nodelay(true); }); // no Nagle delay on small updates
