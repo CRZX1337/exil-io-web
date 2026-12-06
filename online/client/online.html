@@ -465,6 +465,9 @@ background: rgba(255, 255, 255, .04); color: #c6b6d8; cursor: pointer;
   .skin { width: 22px; height: 22px; }
   button.play { font-size: 16px; padding: 15px; }
 }
+  /* native app (iOS): the app has its own home screen, so the web menu card never shows */
+  body.app #menu .card { display: none; }
+  body.app #menu { background: transparent; }
 </style>
 </head>
 <body>
