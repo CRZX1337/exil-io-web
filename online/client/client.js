@@ -55,6 +55,8 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   const APP = params.get("app") === "1";
   const appPost = (m) => { try { window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.exil && window.webkit.messageHandlers.exil.postMessage(m); } catch {} };
   let appJoined = false;
+  /* ---------------- controls: "drag" (steer toward your finger) or "stick" (floating joystick) ---------------- */
+  let control = (params.get("control") || store.get("exil.control") || "drag") === "stick" ? "stick" : "drag";
   if (APP) {
     document.body.classList.add("app");
     const qnm = params.get("name"), qsk = params.get("skin");
@@ -62,6 +64,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     if (qsk) store.set("exil.skin", String(Math.max(0, Math.min(127, parseInt(qsk, 10) || 0))));
     if (params.get("quality")) store.set("exil.quality", params.get("quality"));
     if (params.get("renderer")) store.set("exil.renderer", params.get("renderer"));
+    if (params.get("control")) store.set("exil.control", params.get("control"));
     appPost({ t: "ready" });
   }
 
@@ -194,6 +197,14 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   const markQ = () => { for (const b of qEl.querySelectorAll("button")) b.setAttribute("aria-pressed", b.dataset.q === quality); };
   for (const b of qEl.querySelectorAll("button")) b.onclick = () => { quality = b.dataset.q; store.set("exil.quality", quality); markQ(); resize(); };
   markQ();
+  const cEl = $("csw");
+  const markC = () => { for (const b of cEl.querySelectorAll("button")) b.setAttribute("aria-pressed", b.dataset.c === control); };
+  for (const b of cEl.querySelectorAll("button")) b.onclick = () => {
+    control = b.dataset.c; store.set("exil.control", control); markC();
+    if (control !== "stick") { stickId = null; stickHide(); }   // no half-shown stick after switching
+  };
+  markC();
+  if (!touchDevice) cEl.style.display = "none"; // a joystick is for thumbs; a mouse steers anyway
 
   let vw = 0, vh = 0;
   const miniEl = $("mini");
@@ -643,6 +654,26 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   /* ---------------- input (as offline) ---------------- */
   let aim = 0, mouseBoost = false, keyBoost = false, touchBoost = false, keyTurn = 0, usingKeys = false; const keysDown = new Set();
   let mx = innerWidth / 2 + 100, my = innerHeight / 2;
+  /* The joystick is drawn where the thumb lands and vanishes on release; the snake keeps the
+     last direction. Pushing the knob to the rim (or a second finger) boosts. */
+  const stickEl = $("stick"), stickKnob = $("stickKnob");
+  const STICK_TRAVEL = 48, STICK_DEAD = 7, STICK_BOOST = 0.78;
+  let stickId = null, stickX0 = 0, stickY0 = 0, stickAim = 0, stickBoost = false;
+  function stickShow(x, y) {
+    stickX0 = x; stickY0 = y;
+    stickEl.style.left = x + "px"; stickEl.style.top = y + "px";
+    stickKnob.style.transform = "translate(0px, 0px)";
+    stickEl.classList.add("on");
+  }
+  function stickMove(x, y) {
+    const dx = x - stickX0, dy = y - stickY0, d = Math.hypot(dx, dy);
+    const k = d > STICK_TRAVEL ? STICK_TRAVEL / d : 1;
+    stickKnob.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
+    if (d > STICK_DEAD) stickAim = Math.atan2(dy, dx);
+    stickBoost = d / STICK_TRAVEL >= STICK_BOOST;
+    stickEl.classList.toggle("boost", stickBoost);
+  }
+  function stickHide() { stickEl.classList.remove("on", "boost"); stickBoost = false; }
   // The mouse takes over again only when it really moves: browsers also send "moves" when
   // the page changes under a still cursor, which used to swing the snake toward it.
   let keyAnchorX = 0, keyAnchorY = 0;
@@ -654,8 +685,9 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   function steerNow(now) {
     if (state !== "play") return;
     if (usingKeys) aim = (pred.on ? pred.a : me >= 0 ? ha[me] : aim) + keyTurn * 0.6;
+    else if (control === "stick") { if (stickId !== null) aim = stickAim; }
     else aim = Math.atan2(my - innerHeight / 2, mx - innerWidth / 2);
-    sendInput(now, aim, mouseBoost || keyBoost || touchBoost ? 1 : 0);
+    sendInput(now, aim, mouseBoost || keyBoost || touchBoost || stickBoost ? 1 : 0);
   }
   const onMouseMove = (e) => {
     if (e.pointerType !== "mouse") return;
@@ -669,7 +701,20 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   cv.addEventListener("mousedown", () => { mouseBoost = true; steerNow(performance.now()); });
   addEventListener("mouseup", () => { mouseBoost = false; steerNow(performance.now()); });
   const touches = new Map();
-  const onTouch = () => { touchBoost = touches.size >= 2; const t = touches.values().next().value; if (t) { mx = t.clientX; my = t.clientY; usingKeys = false; } steerNow(performance.now()); };
+  const onTouch = () => {
+    touchBoost = touches.size >= 2; usingKeys = false;
+    if (control === "stick") {
+      const t = touches.values().next().value;
+      if (!t) { stickId = null; stickHide(); steerNow(performance.now()); return; }   // last direction stays
+      if (stickId === null || !touches.has(stickId)) { stickId = t.identifier; stickShow(t.clientX, t.clientY); stickAim = aim; }
+      const cur = touches.get(stickId);
+      if (cur) stickMove(cur.clientX, cur.clientY);
+      steerNow(performance.now());
+      return;
+    }
+    if (t) { mx = t.clientX; my = t.clientY; }
+    steerNow(performance.now());
+  };
   cv.addEventListener("touchstart", (e) => { for (const t of e.changedTouches) touches.set(t.identifier, t); onTouch(); e.preventDefault(); }, { passive: false });
   cv.addEventListener("touchmove", (e) => { for (const t of e.changedTouches) touches.set(t.identifier, t); onTouch(); e.preventDefault(); }, { passive: false });
   const endT = (e) => { for (const t of e.changedTouches) touches.delete(t.identifier); onTouch(); };
@@ -1171,6 +1216,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
                       head: () => (me >= 0 ? { x: hx[me], y: hy[me], a: ha[me], pred: pred.on, err: pred.err } : null) };
   if (APP) window.exilApp = { again: () => start(), home: () => toMenu(),
     setName: (n) => { nameEl.value = String(n || "").slice(0, 16); },
-    setSkin: (i) => pickSkin(Math.max(0, Math.min(127, parseInt(i, 10) || 0))) };
+    setSkin: (i) => pickSkin(Math.max(0, Math.min(127, parseInt(i, 10) || 0))),
+    setControls: (c) => { control = c === "stick" ? "stick" : "drag"; store.set("exil.control", control); markC(); } };
   requestAnimationFrame((t) => { last = t; frame(t); });
 })();

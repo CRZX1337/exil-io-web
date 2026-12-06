@@ -468,6 +468,23 @@ background: rgba(255, 255, 255, .04); color: #c6b6d8; cursor: pointer;
   /* native app (iOS): the app has its own home screen, so the web menu card never shows */
   body.app #menu .card { display: none; }
   body.app #menu { background: transparent; }
+  /* touch joystick (Controls → Joystick): it appears where the thumb lands and fades on release.
+     The ring is the travel limit; the knob turns solid when pushed to the rim (that is the boost). */
+  #stick { position: fixed; left: 0; top: 0; width: 156px; height: 156px; margin: -78px 0 0 -78px;
+           border-radius: 50%; pointer-events: none; z-index: 6; opacity: 0; transition: opacity .16s; }
+  #stick.on { opacity: 1; }
+  #stick::before { content: ""; position: absolute; inset: 0; border-radius: 50%;
+           border: 2px solid rgba(255,255,255,.30);
+           background: radial-gradient(circle, rgba(10,7,18,.42) 0 46%, rgba(10,7,18,.26) 68%, rgba(10,7,18,.06) 78%);
+           box-shadow: inset 0 0 28px rgba(0,0,0,.4), 0 8px 26px rgba(0,0,0,.35); }
+  #stickKnob { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px;
+           border-radius: 50%; will-change: transform;
+           border: 1px solid rgba(255,255,255,.55);
+           background: radial-gradient(circle at 35% 30%, rgba(255,255,255,.96), rgba(255,209,102,.85) 48%, rgba(255,138,61,.78));
+           box-shadow: 0 6px 18px rgba(0,0,0,.5), 0 0 22px rgba(255,109,90,.4); }
+  #stick.boost #stickKnob { background: radial-gradient(circle at 35% 30%, #fff, #ffd166 40%, #ff3d81);
+           box-shadow: 0 6px 20px rgba(0,0,0,.5), 0 0 26px rgba(255,61,129,.6); }
+  body:not(.playing) #stick { display: none; }
   /* the game-over screen: a scrim over the arena — the run just ended, so the world behind it
      must not fight the numbers — plus a firmer card so the text stays readable on a phone */
   #over { background: radial-gradient(130% 100% at 50% 35%, rgba(8,5,14,.78), rgba(3,2,7,.95) 72%);
@@ -478,6 +495,7 @@ background: rgba(255, 255, 255, .04); color: #c6b6d8; cursor: pointer;
 </head>
 <body>
 <canvas id="gl"></canvas>
+<div id="stick" aria-hidden="true"><i id="stickKnob"></i></div>
 
 <div id="perf" class="hud glass off"></div>
 <div id="stats" class="hud game glass">
@@ -501,7 +519,7 @@ background: rgba(255, 255, 255, .04); color: #c6b6d8; cursor: pointer;
     <div class="net" id="net">Connecting…</div>
     <a class="mode" href="offline.html">Play offline instead (runs on this device) →</a>
     <a class="mode dl" href="offline.html" download="exil-io-offline.html" title="One file: open it in a browser to play without internet">⬇ Download the offline game</a>
-    <div class="keys"><span class="nw"><kbd>Mouse</kbd> steer</span> · <span class="nw"><kbd>Click</kbd>/<kbd>Space</kbd> boost</span><br><span class="nw"><kbd>←</kbd><kbd>→</kbd> steer with keys</span> · <span class="nw">Touch: drag to steer</span>, <span class="nw">2 fingers boost</span> · <span class="nw"><kbd>P</kbd> perf</span></div>
+    <div class="keys"><span class="nw"><kbd>Mouse</kbd> steer</span> · <span class="nw"><kbd>Click</kbd>/<kbd>Space</kbd> boost</span><br><span class="nw"><kbd>←</kbd><kbd>→</kbd> steer with keys</span> · <span class="nw">Touch: drag or joystick</span>, <span class="nw">2 fingers boost</span> · <span class="nw"><kbd>P</kbd> perf</span></div>
     <div class="rsw" id="qsw" role="group" aria-label="Quality">
       <span>Quality</span>
       <button data-q="sharp">Sharp</button><button data-q="balanced">Balanced</button><button data-q="fast">Fast</button>
@@ -509,6 +527,10 @@ background: rgba(255, 255, 255, .04); color: #c6b6d8; cursor: pointer;
     <div class="rsw" id="rsw" role="group" aria-label="Renderer">
       <span>Renderer</span>
       <button data-r="auto">Auto</button><button data-r="webgpu">WebGPU</button><button data-r="webgl">WebGL</button>
+    </div>
+    <div class="rsw" id="csw" role="group" aria-label="Controls">
+      <span>Controls</span>
+      <button data-c="drag">Drag</button><button data-c="stick">Joystick</button>
     </div>
     <div class="tech">Server-run world · GPU-drawn · now: <span id="rnow">…</span></div>
   </div>
