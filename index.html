@@ -448,6 +448,14 @@ background: rgba(255, 255, 255, .04); color: #c6b6d8; cursor: pointer;
   }
 }
 
+/* keyboard focus stays visible, in the brand's colour (Chrome's default blue is the
+   only blue left in the UI) */
+.skin:focus-visible, .rsw button:focus-visible, a.mode:focus-visible, .lbsz button:focus-visible,
+#chatTog:focus-visible, #chatSend:focus-visible, input#name:focus-visible {
+  outline: 2px solid var(--accent3); outline-offset: 3px;
+}
+.keys .nw { white-space: nowrap; }
+
 /* ---------- phones ---------- */
 @media (max-width: 640px) {
   .card { padding: 24px 20px 20px; border-radius: 22px; }
@@ -484,7 +492,7 @@ background: rgba(255, 255, 255, .04); color: #c6b6d8; cursor: pointer;
     <div class="net" id="net">Connecting…</div>
     <a class="mode" href="offline.html">Play offline instead (runs on this device) →</a>
     <a class="mode dl" href="offline.html" download="exil-io-offline.html" title="One file: open it in a browser to play without internet">⬇ Download the offline game</a>
-    <div class="keys"><kbd>Mouse</kbd> steer · <kbd>Click</kbd>/<kbd>Space</kbd> boost<br><kbd>←</kbd><kbd>→</kbd> steer with keys · Touch: drag to steer, 2 fingers boost · <kbd>P</kbd> perf · <kbd>Enter</kbd> chat</div>
+    <div class="keys"><span class="nw"><kbd>Mouse</kbd> steer</span> · <span class="nw"><kbd>Click</kbd>/<kbd>Space</kbd> boost</span><br><span class="nw"><kbd>←</kbd><kbd>→</kbd> steer with keys</span> · <span class="nw">Touch: drag to steer</span>, <span class="nw">2 fingers boost</span> · <span class="nw"><kbd>P</kbd> perf</span></div>
     <div class="rsw" id="qsw" role="group" aria-label="Quality">
       <span>Quality</span>
       <button data-q="sharp">Sharp</button><button data-q="balanced">Balanced</button><button data-q="fast">Fast</button>
