@@ -2,7 +2,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<meta name="theme-color" content="#070a12">
+<meta name="theme-color" content="#0a0612">
 <!-- the GitHub Pages copy is the OFFLINE game (always the newest): its front page opens offline.html next to it -->
 <script>if (location.hostname.endsWith("github.io")) location.replace("offline.html" + location.search + location.hash);</script>
 <title>exil-io – play now: free open-source slither.io-style snake game</title>
@@ -24,7 +24,7 @@
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="exil-io – open-source slither.io-style snake game, play now">
 <meta name="twitter:description" content="Eat, grow and cut off other players and 60 AI snakes, from Rookie to Legend. Free, open source, instant in your browser, and light enough for any device.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='11' fill='%23070a12'/%3E%3Cpath d='M24 8a16 16 0 1 1-13.9 8' fill='none' stroke='%2334d399' stroke-width='7' stroke-linecap='round'/%3E%3Ccircle cx='14.8' cy='10.9' r='5.8' fill='%2338bdf8'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='11' fill='%230a0612'/%3E%3Cpath d='M24 8a16 16 0 1 1-13.9 8' fill='none' stroke='%23ff3d81' stroke-width='7' stroke-linecap='round'/%3E%3Ccircle cx='14.8' cy='10.9' r='5.8' fill='%23ffa14a'/%3E%3C/svg%3E">
 <!-- structured data: lets search engines show it as a game -->
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"VideoGame","name":"exil-io","alternateName":["exil-io at crzx.space"],
@@ -39,7 +39,7 @@
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
 <style>
   :root {
     --bg: #070a12;
@@ -256,6 +256,207 @@
   #board li:nth-child(2) .n { color: #cbd5e1; }
   #board li:nth-child(3) .n { color: #f59e0b; opacity: .8; }
   .over h2 { background: linear-gradient(100deg, #fb7185, #f59e0b); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+/* ============================================================================
+   2026 reskin — "ember arcade".
+   New identity only: the canvas, the simulation and every id/class the game
+   scripts use stay exactly as they were. Deliberately flat and static while
+   playing (no blur, no per-frame animation) so the HUD costs nothing.
+   ========================================================================== */
+:root {
+  --bg: #0a0612;
+  --panel: rgba(28, 15, 40, .82);
+  --line: rgba(255, 255, 255, .10);
+  --line-2: rgba(255, 255, 255, .06);
+  --text: #f7eefb;
+  --dim: #b6a3ca;
+  --dim2: #7e6d92;
+  --accent: #ff3d81;   /* hot pink   */
+  --accent2: #ff8a3d;  /* tangerine  */
+  --accent3: #ffd166;  /* gold       */
+  --danger: #ff5c6c;
+  --ember: linear-gradient(96deg, var(--accent), var(--accent2) 58%, var(--accent3));
+  --font-display: "Bricolage Grotesque", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-ui: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+html, body { background: var(--bg); color: var(--text); font-family: var(--font-ui); }
+
+/* ---------- surfaces ---------- */
+.glass { background: var(--panel); border: 1px solid var(--line); border-radius: 20px;
+  box-shadow: 0 18px 50px -26px rgba(0, 0, 0, .9); }
+
+.screen .card, .card {
+  width: min(462px, 100%); text-align: left; padding: 30px 30px 24px; border-radius: 26px;
+  background: linear-gradient(180deg, rgba(48, 26, 66, .92), rgba(16, 9, 24, .96));
+  border: 1px solid var(--line);
+  box-shadow: 0 50px 120px -50px #000, 0 30px 90px -50px rgba(255, 61, 129, .55),
+              inset 0 1px 0 rgba(255, 255, 255, .07);
+  background-image: linear-gradient(180deg, rgba(255, 61, 129, .10), rgba(255, 61, 129, 0) 46%);
+}
+.card::before { display: none; } /* the old hairline on top of the card */
+
+/* ---------- brand ---------- */
+.brand { justify-content: flex-start; align-items: center; gap: 15px; }
+.brand svg { width: clamp(46px, 11vw, 56px); height: clamp(46px, 11vw, 56px);
+  filter: drop-shadow(0 8px 22px rgba(255, 61, 129, .45)); }
+.brand .logo, .logo {
+  font-family: var(--font-display); font-weight: 700; letter-spacing: -.045em;
+  font-size: clamp(42px, 11vw, 60px); line-height: .95; text-align: left; padding-right: .06em;
+  background: var(--ember); background-size: 180% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.brand .at, .at {
+  font-family: var(--font-mono); font-size: 9.5px; font-weight: 500; letter-spacing: .2em;
+  text-transform: uppercase; color: #a390b8; margin-top: 7px; text-align: left;
+}
+.tag { margin: 15px 0 21px; font-size: 14.5px; color: var(--dim); letter-spacing: .01em; }
+
+/* ---------- inputs ---------- */
+input#name {
+  font-family: var(--font-ui); font-size: 15px; text-align: left; padding: 14px 16px;
+  border-radius: 14px; border: 1px solid var(--line); background: rgba(255, 255, 255, .045);
+  color: var(--text); transition: border-color .18s, box-shadow .18s, background .18s;
+}
+input#name::placeholder { color: #9c8bb0; }
+input#name:focus { border-color: rgba(255, 61, 129, .6); background: rgba(255, 255, 255, .07);
+  box-shadow: 0 0 0 4px rgba(255, 61, 129, .16); }
+
+/* ---------- skins: rounded tiles, not the old circles ---------- */
+.skins { justify-content: flex-start; gap: 7px; margin: 16px 0 20px; }
+.skin { width: 22px; height: 22px; border-radius: 8px; border: 2px solid transparent; position: relative;
+  box-shadow: inset 0 -3px 7px rgba(0, 0, 0, .45); transition: transform .14s, border-color .14s, box-shadow .14s; }
+.skin:hover { transform: translateY(-1px) scale(1.06); }
+.skin[aria-pressed="true"] { border-color: #fff; transform: scale(1.12);
+  box-shadow: 0 0 0 2px rgba(10, 6, 18, .9), 0 0 0 4px rgba(255, 255, 255, .85),
+              0 0 18px rgba(255, 61, 129, .55), inset 0 -3px 7px rgba(0, 0, 0, .45); }
+.skin.pick { border-radius: 8px; }
+.skin:not(.pick)[aria-pressed="true"]::after { content: ""; position: absolute; inset: 0;
+  border-radius: inherit; background: radial-gradient(circle at 50% 50%, rgba(20, 6, 16, .85) 0 3px, transparent 3.5px); }
+
+/* ---------- primary action ---------- */
+button.play {
+  font-family: var(--font-display); font-weight: 700; font-size: 17px; letter-spacing: .01em;
+  padding: 16px; border-radius: 999px; color: #22040f;
+  background: var(--ember); background-size: 190% 100%; background-position: 0% 50%;
+  box-shadow: 0 16px 40px -18px rgba(255, 61, 129, .9); transition: background-position .6s, filter .2s, transform .1s;
+}
+button.play:hover { filter: brightness(1.05); background-position: 100% 50%; }
+button.play:active { transform: scale(.985); }
+button.play:disabled { filter: grayscale(.75) brightness(.65); }
+
+/* ---------- secondary links as chips ---------- */
+a.mode, a.mode.dl {
+  display: inline-flex; align-items: center; gap: 6px; width: auto; margin: 6px 6px 0 0;
+  padding: 8px 13px; border-radius: 999px; font-size: 12.5px; text-decoration: none;
+  color: var(--dim); background: rgba(255, 255, 255, .04); border: 1px solid var(--line-2);
+  transition: color .15s, background .15s, border-color .15s;
+}
+a.mode:hover, a.mode.dl:hover { color: var(--text); background: rgba(255, 255, 255, .08);
+  border-color: var(--line); }
+
+/* ---------- settings rows ---------- */
+.keys { margin-top: 18px; font-size: 12px; line-height: 2; color: #9d8bb2; }
+kbd { font-family: var(--font-mono); font-size: 10.5px; padding: 2px 6px; border-radius: 6px;
+  border: 1px solid var(--line); background: rgba(255, 255, 255, .05); color: #d9cde8; }
+.rsw { justify-content: flex-start; gap: 6px; margin-top: 7px; font-size: 11px; }
+.rsw span { font-family: var(--font-mono); font-size: 9px; letter-spacing: .2em; color: var(--dim2);
+  margin-right: 4px; }
+.rsw button { font-size: 11.5px; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line-2);
+background: rgba(255, 255, 255, .04); color: #c6b6d8; cursor: pointer;
+  transition: background .15s, color .15s, border-color .15s; }
+.rsw button:hover { color: var(--text); border-color: var(--line); }
+.rsw button[aria-pressed="true"] { color: #1a0713; background: #f7eefb; border-color: transparent;
+  font-weight: 600; }
+.tech { margin-top: 16px; font-family: var(--font-mono); font-size: 10px; letter-spacing: .14em;
+  text-transform: uppercase; color: #a692bb;
+}
+.slow { border-radius: 14px; border-color: rgba(255, 209, 102, .3); background: rgba(255, 209, 102, .09);
+  color: #ffe3a8; }
+
+/* ---------- HUD ---------- */
+#stats { padding: 13px 17px 14px; border-radius: 18px; }
+#stats .label { font-family: var(--font-mono); font-size: 9px; letter-spacing: .2em; color: var(--dim2); }
+#stats .big { font-family: var(--font-mono); font-size: 33px; font-weight: 600; letter-spacing: -.02em;
+  background: linear-gradient(96deg, var(--accent), var(--accent3)); -webkit-background-clip: text;
+  background-clip: text; color: transparent; }
+#stats .sub { font-family: var(--font-mono); font-size: 11.5px; color: var(--dim); margin-top: 5px;
+  letter-spacing: -.01em; }
+#stats .sub b { color: var(--text); font-weight: 600; }
+
+#board { border-radius: 18px; right: max(20px, env(safe-area-inset-right));
+  top: max(20px, env(safe-area-inset-top)); }
+#mini { right: max(20px, env(safe-area-inset-right)); bottom: max(20px, env(safe-area-inset-bottom)); }
+#stats { left: max(20px, env(safe-area-inset-left)); bottom: max(20px, env(safe-area-inset-bottom)); }
+#qsw { margin-top: 18px; padding-top: 15px; border-top: 1px solid var(--line-2); }
+#board h3 { font-family: var(--font-mono); font-size: 9px; letter-spacing: .2em; color: #a390b8; }
+#board li { font-size: 13.5px; color: #dcd0ee; }
+#board li .n { width: 22px; text-align: right; font-family: var(--font-mono); font-size: 10.5px; color: #9c8bb0; }
+#board li .sc { font-family: var(--font-mono); font-size: 12px; color: #cbbcdd; }
+#board li.me { color: #fff; background: rgba(255, 61, 129, .14); border-radius: 8px;
+  box-shadow: inset 0 0 0 1px rgba(255, 61, 129, .32); }
+#board li.me .nm::after { color: var(--accent2); }
+.lbsz button { border-radius: 999px; background: rgba(255, 255, 255, .06); }
+.lbsz button:hover { background: rgba(255, 61, 129, .22); color: #fff; }
+/* tier badges, retuned to the ember ramp (still one colour per tier) */
+.tg.t0 { color: #a3e635; background: rgba(163, 230, 53, .13); }
+.tg.t1 { color: #5eead4; background: rgba(94, 234, 212, .13); }
+.tg.t2 { color: #ffe4a3; background: rgba(255, 209, 102, .16); }
+.tg.t3 { color: #ffbe92; background: rgba(255, 138, 61, .18); }
+.tg.t4 { color: #2a0a14; background: linear-gradient(90deg, var(--accent3), var(--accent2)); }
+.tg.you { color: #2a0a14; background: var(--ember); }
+.tg.pl { color: #ffd9e6; background: rgba(255, 61, 129, .24); }
+
+#mini { border-color: rgba(255, 61, 129, .32); box-shadow: 0 18px 50px -26px #000,
+  0 0 50px -18px rgba(255, 61, 129, .6); }
+#perf { border-radius: 14px; font-family: var(--font-mono); }
+
+/* ---------- death ---------- */
+.over h2 { font-family: var(--font-display); font-weight: 700; letter-spacing: -.03em;
+  font-size: clamp(28px, 8vw, 36px); background: var(--ember); -webkit-background-clip: text;
+  background-clip: text; color: transparent; }
+.over .by { color: var(--dim); font-size: 13.5px; }
+.over .by b { color: var(--accent2); }
+.grid3 { gap: 9px; }
+.grid3 div { border-radius: 16px; background: rgba(255, 255, 255, .045); border: 1px solid var(--line-2); }
+.grid3 b { font-family: var(--font-mono); font-size: 21px; letter-spacing: -.02em; }
+.grid3 span { font-family: var(--font-mono); font-size: 8.5px; letter-spacing: .16em; color: var(--dim2); }
+.overBtns button { border-radius: 999px; border-color: var(--line-2); background: rgba(255, 255, 255, .04);
+  color: var(--dim); font-size: 12.5px; }
+.overBtns button:hover { color: var(--text); background: rgba(255, 255, 255, .09); }
+
+/* ---------- chat (online page) ---------- */
+#chatLog div { border-radius: 12px; background: rgba(20, 10, 30, .72); font-size: 12.5px; }
+#chatLog b { color: var(--accent2); }
+#chatTog { border-radius: 999px; background: rgba(20, 10, 30, .7); }
+#chatSend { border-radius: 999px; color: #22040f; background: var(--ember); }
+#chatIn { border-radius: 12px; border-color: rgba(255, 61, 129, .55); background: rgba(20, 10, 30, .92); }
+.net.ok::before { color: var(--accent); }
+
+/* ---------- motion: menu only, and never against the player's wishes ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.playing) .logo { animation: ember-shift 12s ease-in-out infinite; }
+  @keyframes ember-shift {
+    0%, 100% { background-position: 0% 50%; }
+    50%      { background-position: 100% 50%; }
+  }
+  .screen:not(.hidden) .card { animation: card-in .45s cubic-bezier(.2, .8, .2, 1) both; }
+  @keyframes card-in {
+    from { opacity: 0; transform: translateY(10px) scale(.985); }
+    to   { opacity: 1; transform: none; }
+  }
+}
+
+/* ---------- phones ---------- */
+@media (max-width: 640px) {
+  .card { padding: 24px 20px 20px; border-radius: 22px; }
+  #stats { padding: 10px 14px 11px; }
+  #stats .big { font-size: 27px; }
+  #board { border-radius: 16px; }
+  .skin { width: 22px; height: 22px; }
+  button.play { font-size: 16px; padding: 15px; }
+}
 </style>
 </head>
 <body>
@@ -274,7 +475,7 @@
 
 <div id="menu" class="screen">
   <div class="card glass">
-    <div class="brand"><svg viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="og" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#34d399"/><stop offset=".55" stop-color="#38bdf8"/><stop offset="1" stop-color="#a78bfa"/></linearGradient></defs><path d="M24 7a17 17 0 1 1-14.7 8.5" fill="none" stroke="url(#og)" stroke-width="7" stroke-linecap="round"/><circle cx="14.2" cy="10.1" r="6.2" fill="#34d399"/><circle cx="16.3" cy="8.6" r="1.7" fill="#070a12"/></svg><div><div class="logo">exil-io</div><div class="at">at crzx.space</div></div></div>
+    <div class="brand"><svg viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="og" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff3d81"/><stop offset=".52" stop-color="#ff8a3d"/><stop offset="1" stop-color="#ff8a3d"/></linearGradient></defs><path d="M24 7a17 17 0 1 1-14.7 8.5" fill="none" stroke="url(#og)" stroke-width="7" stroke-linecap="round"/><circle cx="14.2" cy="10.1" r="6.2" fill="#ffd166"/><circle cx="16.3" cy="8.6" r="1.7" fill="#070a12"/></svg><div><div class="logo">exil-io</div><div class="at">at crzx.space</div></div></div>
 
     <p class="tag">Online · eat, grow, cut them off.</p>
     <input id="name" maxlength="16" placeholder="Your nickname (blank: a random one)" autocomplete="off" spellcheck="false">
@@ -1251,12 +1452,12 @@ function downloadDeathSheet(d) {
   const H = 170 + rows * (chh + 14) + (pic ? ph + 60 : 0) + 50;
   const c = document.createElement("canvas"); c.width = W; c.height = H;
   const g = c.getContext("2d"), font = "system-ui, -apple-system, Segoe UI, Roboto, sans-serif";
-  g.fillStyle = "#070a12"; g.fillRect(0, 0, W, H);
-  const grad = g.createLinearGradient(pad, 0, pad + 300, 0); grad.addColorStop(0, "#34d399"); grad.addColorStop(1, "#38bdf8");
+  g.fillStyle = "#0a0612"; g.fillRect(0, 0, W, H);
+  const grad = g.createLinearGradient(pad, 0, pad + 300, 0); grad.addColorStop(0, "#ff3d81"); grad.addColorStop(.6, "#ff8a3d"); grad.addColorStop(1, "#ffd166");
   g.fillStyle = grad; g.font = `800 44px ${font}`; g.textBaseline = "alphabetic"; g.fillText("exil-io", pad, 74);
   g.fillStyle = "#93a0bd"; g.font = `500 18px ${font}`;
   g.fillText(`Run report · ${new Date().toLocaleString()}`, pad, 104);
-  g.fillStyle = d.colour || "#34d399"; g.beginPath(); g.arc(pad + 9, 137, 9, 0, Math.PI * 2); g.fill();
+  g.fillStyle = d.colour || "#ff3d81"; g.beginPath(); g.arc(pad + 9, 137, 9, 0, Math.PI * 2); g.fill();
   g.fillStyle = "#e8edf8"; g.font = `700 24px ${font}`; g.fillText(d.name, pad + 28, 145);
   let y = 170;
   cells.forEach(([k, v], i) => {
@@ -1277,7 +1478,7 @@ function downloadDeathSheet(d) {
     g.strokeStyle = "rgba(255,255,255,.12)"; g.beginPath(); g.roundRect(pad, y + 34, pw, ph, 14); g.stroke();
     y += ph + 60;
   }
-  g.fillStyle = "#5d6a86"; g.font = `500 13px ${font}`; g.fillText("Play at crzx.space/exil-io", pad, H - 22);
+  g.fillStyle = "#8d79a3"; g.font = `500 13px ${font}`; g.fillText("Play at crzx.space/exil-io", pad, H - 22);
   c.toBlob((b) => {
     if (!b) return;
     const a = document.createElement("a"), stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");

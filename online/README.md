@@ -103,8 +103,13 @@ variables → Actions): `EXIL_HOST` and `EXIL_SSH_KEY`. The runner builds the bi
 (with `EXIL_PORTABLE=1`: its CPU is not the server's and `-march=native` would crash there)
 and checks the server's host key fingerprint before doing anything.
 
-**Pieces** (`online/deploy/`): `remote-install.sh` does the work on the box (also usable on
-its own, as root), `nginx-add-include.py` inserts the `include` line idempotently and keeps a
+**Pieces** (`online/deploy/`): `deploy.sh` is the full install (as root: user, directories,
+unit, nginx route) and calls `remote-install.sh`, which does that work on the box and is also
+usable on its own. `ci-deploy.sh` is the narrow path CI takes: it ships the binary and the
+pages to a box that is already installed and calls `remote-swap.sh`, which swaps them in,
+restarts the service and rolls back if `/status` does not report the expected version. That
+user needs no root: one sudo rule allows only `systemctl restart|reset-failed|is-active
+exil-io`. `nginx-add-include.py` inserts the `include` line idempotently and keeps a
 timestamped backup, `nginx/exil-io.conf` is the route (the trailing slash in `proxy_pass`
 strips the prefix, so the server still sees `/`, `/offline.html`, `/ws`, `/status`) and
 `nginx/websocket-upgrade.conf` is the `Connection` map it needs.
