@@ -214,10 +214,13 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     if (cv.width !== vw || cv.height !== vh) { cv.width = vw; cv.height = vh; }
     R.resize(vw, vh);
     const r = miniEl.getBoundingClientRect();
-    R.placeMini(((r.left + r.width / 2) / innerWidth) * 2 - 1, 1 - ((r.top + r.height / 2) / innerHeight) * 2, (r.width / 2 - 3) * (vw / innerWidth));
+    if (r.width > 1 && r.height > 1) R.placeMini(((r.left + r.width / 2) / innerWidth) * 2 - 1, 1 - ((r.top + r.height / 2) / innerHeight) * 2, (r.width / 2 - 3) * (vw / innerWidth));
     sendView();
   }
   addEventListener("resize", resize);
+  if (window.visualViewport) visualViewport.addEventListener("resize", () => { resize(); requestAnimationFrame(resize); });
+  if (window.ResizeObserver) new ResizeObserver(() => resize()).observe(miniEl); // the ring's own size/move
+  addEventListener("orientationchange", () => { resize(); setTimeout(resize, 250); setTimeout(resize, 700); });
 
   /* ---------------- mirror of what the server told us ---------------- */
   let WR = 8000, me = -1, spectate = 1;
@@ -578,6 +581,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     join();
     state = "play"; document.body.classList.add("playing");
     $("menu").classList.add("hidden"); $("over").classList.add("hidden");
+    requestAnimationFrame(resize); // the HUD just appeared: the minimap ring may have moved
     nameEl.blur();
   }
   function showMenu() { document.body.classList.remove("playing"); $("over").classList.add("hidden"); $("menu").classList.remove("hidden"); requestAnimationFrame(() => { chatLog.scrollTop = chatLog.scrollHeight; }); }
@@ -657,8 +661,9 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   /* The joystick is drawn where the thumb lands and vanishes on release; the snake keeps the
      last direction. Pushing the knob to the rim (or a second finger) boosts. */
   const stickEl = $("stick"), stickKnob = $("stickKnob");
-  const STICK_TRAVEL = 48, STICK_DEAD = 7, STICK_BOOST = 0.78;
-  let stickId = null, stickX0 = 0, stickY0 = 0, stickAim = 0, stickBoost = false;
+  const STICK_TRAVEL = 54, STICK_DEAD = 9, STICK_BOOST = 0.95, STICK_BOOST_HOLD = 140; // ms at the rim
+  let stickId = null, stickX0 = 0, stickY0 = 0, stickAim = 0, stickBoost = false, stickBoostAt = 0;
+  let touchBoostAt = 0; // a second finger boosts too, but only once it is held (a resting thumb must not)
   function stickShow(x, y) {
     stickX0 = x; stickY0 = y;
     stickEl.style.left = x + "px"; stickEl.style.top = y + "px";
@@ -670,10 +675,22 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     const k = d > STICK_TRAVEL ? STICK_TRAVEL / d : 1;
     stickKnob.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
     if (d > STICK_DEAD) stickAim = Math.atan2(dy, dx);
-    stickBoost = d / STICK_TRAVEL >= STICK_BOOST;
-    stickEl.classList.toggle("boost", stickBoost);
+    // boost only after the knob has stayed at the rim: brushing the edge while steering must not
+    if (d / STICK_TRAVEL >= STICK_BOOST) { if (!stickBoostAt) stickBoostAt = performance.now(); }
+    else stickBoostAt = 0;
   }
-  function stickHide() { stickEl.classList.remove("on", "boost"); stickBoost = false; }
+  function stickHide() { stickEl.classList.remove("on", "boost"); stickBoost = false; stickBoostAt = 0; }
+  function stickBoostActive() {
+    if (!stickBoostAt) { if (stickBoost) { stickBoost = false; stickEl.classList.remove("boost"); } return false; }
+    const on = performance.now() - stickBoostAt >= STICK_BOOST_HOLD;
+    if (on !== stickBoost) { stickBoost = on; stickEl.classList.toggle("boost", on); }
+    return on;
+  }
+  function touchBoostActive() {
+    if (!touchBoostAt) { touchBoost = false; return false; }
+    touchBoost = performance.now() - touchBoostAt >= 150;
+    return touchBoost;
+  }
   // The mouse takes over again only when it really moves: browsers also send "moves" when
   // the page changes under a still cursor, which used to swing the snake toward it.
   let keyAnchorX = 0, keyAnchorY = 0;
@@ -687,7 +704,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     if (usingKeys) aim = (pred.on ? pred.a : me >= 0 ? ha[me] : aim) + keyTurn * 0.6;
     else if (control === "stick") { if (stickId !== null) aim = stickAim; }
     else aim = Math.atan2(my - innerHeight / 2, mx - innerWidth / 2);
-    sendInput(now, aim, mouseBoost || keyBoost || touchBoost || stickBoost ? 1 : 0);
+    sendInput(now, aim, mouseBoost || keyBoost || touchBoostActive() || stickBoostActive() ? 1 : 0);
   }
   const onMouseMove = (e) => {
     if (e.pointerType !== "mouse") return;
@@ -702,7 +719,8 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   addEventListener("mouseup", () => { mouseBoost = false; steerNow(performance.now()); });
   const touches = new Map();
   const onTouch = () => {
-    touchBoost = touches.size >= 2; usingKeys = false;
+    if (touches.size >= 2) { if (!touchBoostAt) touchBoostAt = performance.now(); } else touchBoostAt = 0;
+    usingKeys = false;
     if (control === "stick") {
       const t = touches.values().next().value;
       if (!t) { stickId = null; stickHide(); steerNow(performance.now()); return; }   // last direction stays
