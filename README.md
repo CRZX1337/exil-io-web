@@ -66,3 +66,7 @@ Press **P* for:
 ```sh
 ./build.sh   # needs bash and clang with the wasm32 target; uses Binaryen's wasm-opt if it is on PATH
 ```
+
+## Licence
+MIT — see [LICENCE](LICENCE). Copy it, change it, host it, even commercially; just keep the
+copyright notice with it. The software comes without warranty.
