@@ -1,0 +1,65 @@
+# Deploys the online game to the Linux box (nginx + systemd) whenever main changes the
+# server code or the pages, or by hand (Actions → Deploy → Run workflow).
+#
+# Two repository secrets are needed (Settings → Secrets and variables → Actions):
+#   EXIL_HOST     the SSH login, e.g. root@<address> (or a user with passwordless sudo)
+#   EXIL_SSH_KEY  the whole SSH private key file
+# Without them the job only prints a warning and stops. Nothing secret is in this file.
+#
+# The runner builds the release binary and hands it, the pages and the deploy scripts to
+# online/deploy/deploy.sh, which installs it on the box (user, /srv/apps/exil-io, systemd
+# unit exil-io.service, nginx route for the domain, /status health check, rollback of the
+# previous binary if the new one does not come up). CI therefore uses the same code path
+# as a manual deploy.
+name: Deploy
+on:
+  push:
+    branches: [main]
+    paths: ['online/**', 'src/**', 'index.html', 'offline.html', 'build.sh', '.github/workflows/deploy.yml']
+  workflow_dispatch:
+concurrency: { group: deploy, cancel-in-progress: false }
+permissions: { contents: read }
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      HOST: ${{ secrets.EXIL_HOST }}
+      KEY: ${{ secrets.EXIL_SSH_KEY }}
+      EXIL_DOMAIN: crzx.space
+      EXIL_PREFIX: /exil-io
+    steps:
+      - name: Check the secrets are set
+        id: s
+        run: |
+          if [ -z "$HOST" ] || [ -z "$KEY" ]; then
+            echo "::warning::EXIL_HOST / EXIL_SSH_KEY are not set: nothing deployed."; echo "ok=0" >> "$GITHUB_OUTPUT"
+          else echo "ok=1" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v4
+        if: steps.s.outputs.ok == '1'
+      - name: Host key check
+        if: steps.s.outputs.ok == '1'
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/key && chmod 600 ~/.ssh/key
+          ssh-keyscan -t ed25519 "${HOST#*@}" > ~/.ssh/known_hosts 2>/dev/null
+          # the server's published host key fingerprint: refuse to talk to anything else
+          fp=$(ssh-keygen -lf ~/.ssh/known_hosts | awk '{print $2}')
+          [ "$fp" = "SHA256:MmaSVEc9gNKZulrP6e0lvKVqI/nw5cDgE3fI4ZeN7cw" ] || { echo "::error::host key does not match"; exit 1; }
+      - name: Toolchain
+        if: steps.s.outputs.ok == '1'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang lld
+      - name: Build the server (portable, the runner CPU is not the server CPU)
+        if: steps.s.outputs.ok == '1'
+        run: |
+          cd online/server
+          CC=clang EXIL_PORTABLE=1 EXIL_VERSION="${GITHUB_SHA::7}" cargo build --release
+      - name: Build the pages, upload, install
+        if: steps.s.outputs.ok == '1'
+        run: |
+          EXIL_HOST="$HOST" EXIL_KEY="$HOME/.ssh/key" \
+          EXIL_BIN=online/server/target/release/exil-io-server \
+          EXIL_VERSION="${GITHUB_SHA::7}" ./online/deploy/deploy.sh
+      - name: Remove the key
+        if: always()
+        run: rm -f ~/.ssh/key
