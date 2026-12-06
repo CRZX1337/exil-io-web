@@ -54,12 +54,14 @@ jobs:
         run: |
           cd online/server
           CC=clang EXIL_PORTABLE=1 EXIL_VERSION="${GITHUB_SHA::7}" cargo build --release
-      - name: Build the pages, upload, install
+      - name: Build the pages, upload, swap in, restart
         if: steps.s.outputs.ok == '1'
         run: |
+          # ci-deploy.sh needs no root on the box: the key belongs to the `deploy` user, which
+          # may only replace the binary/pages and restart exil-io (one sudo rule).
           EXIL_HOST="$HOST" EXIL_KEY="$HOME/.ssh/key" \
           EXIL_BIN=online/server/target/release/exil-io-server \
-          EXIL_VERSION="${GITHUB_SHA::7}" ./online/deploy/deploy.sh
+          EXIL_VERSION="${GITHUB_SHA::7}" ./online/deploy/ci-deploy.sh
       - name: Remove the key
         if: always()
         run: rm -f ~/.ssh/key

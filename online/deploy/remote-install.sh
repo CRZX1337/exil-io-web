@@ -67,6 +67,7 @@ sed -e "s|^WorkingDirectory=.*|WorkingDirectory=$DIR|" \
     "$DEPLOY/exil-io.service" > /etc/systemd/system/exil-io.service
 systemctl daemon-reload
 systemctl enable --quiet exil-io
+systemctl reset-failed exil-io 2>/dev/null || true   # a previous broken binary may have tripped the start limit
 systemctl restart exil-io
 
 say "wait for /status"
@@ -78,7 +79,8 @@ done
 if [ "$up" != 1 ]; then
   echo "server did not answer /status: rolling the binary back"
   if [ -f "$DIR/exil-io-server.prev" ]; then
-    install -m 755 "$DIR/exil-io-server.prev" "$DIR/exil-io-server"
+    cp -a "$DIR/exil-io-server.prev" "$DIR/exil-io-server.restore" && mv "$DIR/exil-io-server.restore" "$DIR/exil-io-server"
+    systemctl reset-failed exil-io 2>/dev/null || true
     systemctl restart exil-io
   fi
   journalctl -u exil-io -n 20 --no-pager
