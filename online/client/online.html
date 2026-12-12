@@ -564,6 +564,11 @@ body.app #toStart[hidden] { display: none; }
 .adRow input[type=range] { flex: 2 1 130px; min-height: 44px; accent-color: var(--accent); }
 #adPick { flex: 1 1 130px; min-height: 44px; border-radius: 12px; border: 1px solid var(--line);
   background: rgba(0,0,0,.28); color: var(--text); font: inherit; padding: 0 10px; }
+.overBtns button { min-height: 44px; }
+.adSw { flex: 0 0 auto; min-width: 96px; min-height: 44px; padding: 0 20px; border-radius: 999px;
+  border: 1px solid var(--line-2); background: rgba(255,255,255,.06); color: var(--text);
+  font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.adSw[aria-pressed="true"] { background: rgba(255,61,129,.3); border-color: rgba(255,61,129,.65); color: #fff; }
 .adLbl { color: var(--dim); font-size: 13px; min-width: 64px; }
 #admin .by, #adminLock .by { color: var(--dim); font-size: 13px; min-height: 1.3em; margin: 8px 0; }
 #admin .by.bad, #adminLock .by.bad { color: #ff9aa9; }
@@ -628,13 +633,8 @@ body.app #toStart[hidden] { display: none; }
 <div id="admin" class="screen hidden">
   <div class="card glass">
     <h2>Admin panel</h2>
-    <p class="by">Runs on the server, for everyone in the arena.</p>
-    <div class="adRow"><button class="adBtn" id="adGod" aria-pressed="false">God mode: off</button></div>
-    <div class="adRow"><span class="adLbl">Length</span><input id="adMass" type="number" inputmode="numeric" min="10" max="5000" step="10" value="400" aria-label="Length"><button class="adBtn" id="adMassGo">Set</button></div>
-    <div class="adRow"><span class="adLbl">Speed</span><input id="adSpeed" type="range" min="0.5" max="3" step="0.1" value="1" aria-label="Speed"><b id="adSpeedV">1.0×</b></div>
-    <div class="adRow"><button class="adBtn" id="adKill">Kill my snake</button><button class="adBtn" id="adFood">Food burst</button><button class="adBtn" id="adBots">Clear bots</button></div>
-    <div class="adRow"><input id="adSay" maxlength="140" placeholder="Announce to everyone" aria-label="Announcement"><button class="adBtn" id="adSayGo">Send</button></div>
-    <div class="adRow"><select id="adPick" aria-label="Player to kick"></select><button class="adBtn" id="adKick">Kick</button></div>
+    <p class="by">Only your own snake. Nothing here changes the arena for anyone else.</p>
+    <div id="adminBody"></div>
     <p class="by" id="adMsg"></p>
     <div class="overBtns"><button id="adClose">Close</button><button id="adLock">Lock</button></div>
   </div>

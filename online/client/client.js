@@ -430,7 +430,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     setStatus("Connecting to server…");
     try { ws = new WebSocket(serverURL); } catch { setStatus("Can't reach the server", "bad"); return; }
     ws.binaryType = "arraybuffer";
-    ws.onopen = () => { $("again").disabled = false; connected = true; retry = 0; kickedAt = 0; $("play").disabled = false; sendView(); startPings(); if (state !== "menu") join(); };
+    ws.onopen = () => { $("again").disabled = false; connected = true; retry = 0; $("play").disabled = false; sendView(); startPings(); if (state !== "menu") join(); };
     const take = (data, at) => { bytesIn += data.byteLength; msgAt = at; onMessage(new DataView(data)); };
     let held = null; // ?lagtest=1: every 4 s, hold everything for 200 ms (what a lost packet does to TCP)
     ws.onmessage = (e) => {
@@ -444,8 +444,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
       $("again").disabled = true;
       connected = false; clearInterval(pingTimer); $("play").disabled = true; clearWorld(); me = -1;
       if (state === "play") { state = "dead"; showOver("Lost connection to the server"); }
-      setStatus(performance.now() - kickedAt < 8000 ? "Removed by an admin. Reconnecting…"
-        : "Can't reach the server — retrying… (or play offline)", "bad");
+      setStatus("Can't reach the server — retrying… (or play offline)", "bad");
       setTimeout(connect, Math.min(10000, 1500 * ++retry));
     };
   }
@@ -480,16 +479,53 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   }
 
   /* ---------------- admin ----------------
-     Seven taps on the "Server-run world" line open the password prompt; the password goes to
-     the server as its sha256, and the server decides. The page only forwards commands
-     ([21, cmd, ...]) and shows the answers ([20, status] login, [22, cmd, status] command).
-     Nothing is saved here, so a reload locks the panel again. In the iOS app the native
-     settings screen sends the password with window.__exilAdmin.unlock(). */
-  const ADMIN = { god: 0, mass: 1, speed: 2, kill: 3, bots: 4, say: 5, kick: 6, food: 7 };
-  let adminOk = false, adminTaps = 0, adminTapAt = 0, adminGod = false, kickedAt = 0;
+     Seven taps on the "Server-run world" line (or "at crzx.space" on phones) ask for the
+     server's admin password. The page sends only its sha256; the server compares it with
+     EXIL_ADMIN_HASH and answers [20, status]. Everything a logged-in admin can do here
+     changes their OWN snake; nothing in the panel touches other players.
+
+     The controls are built here, not in the markup, so an old cached page cannot show an
+     empty panel. In the iOS app the native settings screen calls window.__exilAdmin.unlock(). */
+  const ADMIN = { god: 0, mass: 1, speed: 2, kill: 3, food: 7 };
+  let adminOk = false, adminGod = false, adminBuilt = false;
   const adMsg = (id, t, bad) => { const e = $(id); if (e) { e.textContent = t || ""; e.classList.toggle("bad", !!bad); } };
   const adminSend = (bytes) => sendRaw(new Uint8Array(bytes));
   const adminF32 = (cmd, v) => { const b = new Uint8Array(6); b[0] = 21; b[1] = cmd; new DataView(b.buffer).setFloat32(2, v, true); adminSend(b); };
+
+  function adminBuild() { // the panel body: created once, then kept
+    if (adminBuilt) return;
+    const body = $("adminBody") || $("admin");
+    if (!body) return;
+    adminBuilt = true;
+    body.innerHTML = `
+      <div class="adRow"><span class="adLbl">God mode</span>
+        <button class="adSw" id="adGod" aria-pressed="false">off</button></div>
+      <div class="adRow"><span class="adLbl">Length</span>
+        <input id="adMass" type="number" inputmode="numeric" min="10" max="5000" step="50" value="400" aria-label="Length">
+        <button class="adBtn" id="adMassGo">Set</button></div>
+      <div class="adRow"><span class="adLbl">Speed</span>
+        <input id="adSpeed" type="range" min="0.5" max="3" step="0.1" value="1" aria-label="Speed">
+        <b id="adSpeedV">1.0x</b></div>
+      <div class="adRow"><button class="adBtn" id="adKill">Kill my snake</button>
+        <button class="adBtn" id="adFood">Pellets around me</button></div>`;
+    $("adGod").onclick = () => {
+      adminGod = !adminGod;
+      adminSend([21, ADMIN.god, adminGod ? 1 : 0]);
+      $("adGod").textContent = adminGod ? "on" : "off";
+      $("adGod").setAttribute("aria-pressed", adminGod ? "true" : "false");
+    };
+    $("adMassGo").onclick = () => {
+      const v = Math.max(10, Math.min(5000, Number($("adMass").value) || 400));
+      $("adMass").value = String(v);
+      adminF32(ADMIN.mass, v);
+    };
+    $("adMass").addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") $("adMassGo").click(); });
+    $("adSpeed").oninput = () => { $("adSpeedV").textContent = Number($("adSpeed").value).toFixed(1) + "x"; };
+    $("adSpeed").onchange = () => adminF32(ADMIN.speed, Number($("adSpeed").value));
+    $("adKill").onclick = () => adminSend([21, ADMIN.kill]);
+    $("adFood").onclick = () => adminSend([21, ADMIN.food, 120]);
+  }
+
   async function adminUnlock(pw) {
     if (!pw) { adMsg("adminMsg", "Enter the password.", true); return; }
     if (!window.crypto || !crypto.subtle) { adMsg("adminMsg", "Admin needs https.", true); return; }
@@ -499,6 +535,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     adMsg("adminMsg", "Checking…");
     adminSend([20, ...new TextEncoder().encode(hex)]);
   }
+
   function adminOpen(which) {
     // the admin screens are their own overlay: the web menu must not show through them
     $("admin").classList.toggle("hidden", which !== "panel");
@@ -506,27 +543,9 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     if (which === "none") { if (state === "menu") $("menu").classList.remove("hidden"); }
     else $("menu").classList.add("hidden");
     if (which === "lock") { adMsg("adminMsg", ""); setTimeout(() => $("adminPw").focus(), 60); }
-    if (which === "panel") adminRefresh();
+    if (which === "panel") { adminBuild(); adMsg("adMsg", ""); }
   }
-  function adminRefresh() {
-    adMsg("adMsg", "");
-    $("adGod").textContent = "God mode: " + (adminGod ? "on" : "off");
-    $("adGod").setAttribute("aria-pressed", adminGod ? "true" : "false");
-    adminSend([21, 8]); // the server answers with [23]: everyone who can be kicked
-  }
-  function adminRoster(d) { // [23, n, (slot, len, name)*]
-    const pick = $("adPick"), keep = pick.value, n = d.getUint8(1);
-    pick.textContent = "";
-    let o = 2, sd = new TextDecoder();
-    for (let i = 0; i < n; i++) {
-      const slot = d.getUint8(o), len = d.getUint8(o + 1);
-      const name = sd.decode(new Uint8Array(d.buffer, d.byteOffset + o + 2, len));
-      o += 2 + len;
-      const op = document.createElement("option"); op.value = String(slot); op.textContent = name; pick.appendChild(op);
-    }
-    if (!pick.options.length) { const op = document.createElement("option"); op.value = ""; op.textContent = "no one else here"; pick.appendChild(op); }
-    if (keep && [...pick.options].some((x) => x.value === keep)) pick.value = keep;
-  }
+
   if ($("admin")) {
     let taps = 0, tapAt = 0;
     const tapOnce = () => {
@@ -543,21 +562,6 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     $("adminClose").onclick = () => adminOpen("none");
     $("adClose").onclick = () => adminOpen("none");
     $("adLock").onclick = () => { adminOk = false; adminGod = false; adminOpen("none"); };
-    $("adGod").onclick = () => { adminGod = !adminGod; adminSend([21, ADMIN.god, adminGod ? 1 : 0]); adminRefresh(); };
-    $("adMassGo").onclick = () => { const v = Math.max(10, Math.min(5000, Number($("adMass").value) || 200)); adminF32(ADMIN.mass, v); };
-    $("adMass").addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") $("adMassGo").click(); });
-    $("adSpeed").oninput = () => { $("adSpeedV").textContent = Number($("adSpeed").value).toFixed(1) + "×"; };
-    $("adSpeed").onchange = () => adminF32(ADMIN.speed, Number($("adSpeed").value));
-    $("adKill").onclick = () => adminSend([21, ADMIN.kill]);
-    $("adFood").onclick = () => adminSend([21, ADMIN.food, 120]);
-    $("adBots").onclick = () => adminSend([21, ADMIN.bots]);
-    $("adSayGo").onclick = () => {
-      const t = $("adSay").value.slice(0, 140); if (!t) return;
-      const b = new TextEncoder().encode(t);
-      adminSend([21, ADMIN.say, b.length, ...b]); $("adSay").value = "";
-    };
-    $("adSay").addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") $("adSayGo").click(); });
-    $("adKick").onclick = () => { const v = $("adPick").value; if (v === "") return; adminSend([21, ADMIN.kick, Number(v)]); };
     $("adminLock").addEventListener("keydown", (e) => e.stopPropagation());
     $("admin").addEventListener("keydown", (e) => e.stopPropagation());
   }
@@ -604,10 +608,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
         break;
       }
       case 8: onPong(d.getUint8(1)); break;
-      case 10: // an admin removed us: close; onclose reconnects on its own schedule
-        kickedAt = performance.now();
-        try { ws.close(4000, "kicked"); } catch {}
-        setStatus("Removed by an admin", "bad"); break;
+
       case 20: { // admin login answer
         const st = d.getUint8(1);
         adminOk = st === 1;
@@ -617,14 +618,13 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
         else adMsg("adminMsg", "Too many tries. Wait a moment.", true);
         break;
       }
-      case 22: { // [22, cmd, status]: 1 done, 0 not possible, 2 refused
+      case 22: { // [22, cmd, status]: 1 done, 0 not possible (usually: not alive)
         const cmd = d.getUint8(1), st = d.getUint8(2);
         const name = Object.keys(ADMIN).find((k) => ADMIN[k] === cmd) || "?";
-        adMsg("adMsg", st === 1 ? name + ": done" : st === 2 ? name + ": refused" : name + ": not possible right now", st !== 1);
-        if (st === 1 && cmd === ADMIN.kick) adminRefresh(); // the list changed
+        adMsg("adMsg", st === 1 ? name + ": done" : name + ": not possible right now", st !== 1);
         break;
       }
-      case 23: adminRoster(d); break; // who is here, for the kick picker
+
       case 9: { // chat line: slot, name, text
         const nl = d.getUint8(2), td = new TextDecoder();
         const name = td.decode(new Uint8Array(d.buffer, d.byteOffset + 3, nl)), tl = d.getUint16(3 + nl, true);

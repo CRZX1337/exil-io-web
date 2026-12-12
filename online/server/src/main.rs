@@ -311,7 +311,7 @@ impl Game {
 
     /// [21, cmd, ...args] after a successful login. Answers [22, cmd, status]:
     /// 1 done, 0 not possible (usually: not alive), 2 refused.
-    fn admin_cmd(&mut self, id: u64, c: &mut Client, d: &[u8]) {
+    fn admin_cmd(&mut self, _id: u64, c: &mut Client, d: &[u8]) {
         let cmd = d[1];
         let mut ok = 1u8;
         let slot = c.slot;
@@ -329,55 +329,10 @@ impl Game {
             3 => { // kill my snake (god mode included: this is the way out of it)
                 if slot >= 0 { unsafe { sim_kill_snake(slot) } } else { ok = 0 }
             }
-            4 => { // clear every bot; they respawn over the next few seconds
-                for s in 0..self.sim.maxs {
-                    let p = self.sim.p(s);
-                    if p.alive != 0 && p.human == 0 { unsafe { sim_kill_snake(s as i32) } }
-                }
-            }
-            5 if d.len() >= 3 => { // announce: a chat line from ADMIN to everyone
-                let len = (d[2] as usize).min(d.len() - 3);
-                let text = clean_chat(&d[3..3 + len]);
-                if text.is_empty() { ok = 0; } else {
-                    let (name, tb) = (b"ADMIN".to_vec(), text.into_bytes());
-                    let mut o = Out(Vec::with_capacity(5 + name.len() + tb.len()));
-                    o.u8(9); o.u8(255); o.u8(name.len() as u8); o.0.extend_from_slice(&name);
-                    o.u16(tb.len() as u16); o.0.extend_from_slice(&tb);
-                    let m = o.0;
-                    Self::send(c, m.clone());
-                    self.broadcast_except(id, m);
-                }
-            }
-            6 if d.len() >= 3 => { // kick one player by slot: their page closes the socket
-                let target = d[2] as i32;
-                if target == slot { ok = 2; } else {
-                    let victim = self.clients.iter().find(|(_, o)| o.slot == target).map(|(i, _)| *i);
-                    match victim {
-                        Some(v) => {
-                            if let Some(o) = self.clients.get_mut(&v) { Self::send(o, vec![10]); }
-                            eprintln!("admin {id}: kick slot {target}");
-                        }
-                        None => ok = 0,
-                    }
-                }
-            }
+            // 4..6 are not implemented: the panel only ever changes the admin's own snake.
+            // Anything unknown (including a replayed global command) answers 0.
             7 if d.len() >= 3 => { // food burst around me
                 if slot >= 0 { unsafe { sim_food_burst(slot, if d[2] == 0 { 120 } else { d[2] as i32 }) } } else { ok = 0 }
-            }
-            8 => { // who is here (to pick a kick target): [23, n, (slot, len, name)*]
-                let mut list: Vec<(u8, Vec<u8>)> = Vec::new();
-                for i in 0..self.sim.maxs {
-                    let p = self.sim.p(i);
-                    if p.alive == 0 || p.human == 0 || i as i32 == slot { continue; }
-                    list.push((i as u8, self.names[i].as_bytes().to_vec()));
-                }
-                let mut o = Out(Vec::with_capacity(8 + list.len() * 18));
-                o.u8(23); o.u8(list.len().min(255) as u8);
-                for (i, b) in list.iter().take(255) {
-                    o.u8(*i); o.u8(b.len().min(48) as u8); o.0.extend_from_slice(&b[..b.len().min(48)]);
-                }
-                Self::send(c, o.0);
-                return; // no [22] answer: message 23 is the answer
             }
             _ => ok = 0,
         }

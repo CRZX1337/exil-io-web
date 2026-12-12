@@ -80,12 +80,11 @@ passwords a minute lock the door for everyone. Only an accepted connection may s
 `[21, command, ...]`, answered with `[22, command, status]`:
 
 - `0 on|off` god mode, `1 f32` length (mass), `2 f32` speed (0.25–4x)
-- `3` kill my snake, `4` clear bots, `7 n` food burst around me
-- `5 len text` announce as `ADMIN` in chat, `6 slot` kick (the page closes the socket), `8` roster → `[23, n, (slot, len, name)*]`
+- `3` kill my snake, `7 n` pellets around me
 
-Powers run in the simulation on the server, so they affect everyone, and they end with the
-connection. Client-side limits stay client-side: there is no "unlimited" anything that the
-server does not grant.
+Every power changes **the admin's own snake** and nothing else: no kicking, no announcements,
+no clearing the arena. They run in the simulation on the server (so they are real, not a picture
+on your screen) and they end with the connection.
 
 ## Source layout
 - `src/steering.js`: shared online/offline touch controls. Run `node --test tests/touch.test.cjs` for regression checks.
