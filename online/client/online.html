@@ -565,6 +565,12 @@ body.app #toStart[hidden] { display: none; }
 #adPick { flex: 1 1 130px; min-height: 44px; border-radius: 12px; border: 1px solid var(--line);
   background: rgba(0,0,0,.28); color: var(--text); font: inherit; padding: 0 10px; }
 .overBtns button { min-height: 44px; }
+#adminChip { position: fixed; left: max(10px, env(safe-area-inset-left)); top: calc(50% - 22px); z-index: 8;
+  width: 44px; height: 44px; display: grid; place-items: center; border-radius: 14px; cursor: pointer;
+  border: 1px solid var(--line-2); background: rgba(22,14,30,.7); color: var(--text); font-size: 18px;
+  opacity: .5; touch-action: none; transition: opacity .2s; }
+#adminChip:hover, #adminChip:active { opacity: 1; }
+#adminChip.hidden { display: none; }
 .adSw { flex: 0 0 auto; min-width: 96px; min-height: 44px; padding: 0 20px; border-radius: 999px;
   border: 1px solid var(--line-2); background: rgba(255,255,255,.06); color: var(--text);
   font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
@@ -579,6 +585,7 @@ body.app #toStart[hidden] { display: none; }
 <body>
 <canvas id="gl"></canvas>
 <div id="stick" aria-hidden="true"><i id="stickKnob"></i></div>
+<button id="adminChip" class="hidden" aria-label="Admin panel" title="Admin panel">⚙</button>
 
 <div id="perf" class="hud glass off"></div>
 <div id="stats" class="hud game glass">

@@ -561,11 +561,21 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     for (const el of [document.querySelector("#menu .tech"), document.querySelector("#menu .at")]) {
       if (el) el.addEventListener("click", tapOnce);
     }
+    // during a round the menu is gone: three fingers on the arena open the prompt, so does Ctrl+Shift+A
+    document.addEventListener("touchstart", (e) => {
+      if (e.touches && e.touches.length >= 3 && $("adminLock").classList.contains("hidden") && $("admin").classList.contains("hidden")) {
+        interrupt(); adminOpen(adminOk ? "panel" : "lock");
+      }
+    }, { passive: true });
+    addEventListener("keydown", (e) => {
+      if (e.ctrlKey && e.shiftKey && (e.key === "A" || e.key === "a")) { e.preventDefault(); adminOpen(adminOk ? "panel" : "lock"); }
+    });
+    $("adminChip").onclick = () => adminOpen(adminOk ? "panel" : "lock");
     $("adminGo").onclick = () => { const v = $("adminPw").value; $("adminPw").value = ""; adminUnlock(v); };
     $("adminPw").addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") { const v = $("adminPw").value; $("adminPw").value = ""; adminUnlock(v); } });
     $("adminClose").onclick = () => adminOpen("none");
     $("adClose").onclick = () => adminOpen("none");
-    $("adLock").onclick = () => { adminOk = false; adminGod = false; adminOpen("none"); };
+    $("adLock").onclick = () => { adminOk = false; adminGod = false; $("adminChip").classList.add("hidden"); adminOpen("none"); };
     $("adminLock").addEventListener("keydown", (e) => e.stopPropagation());
     $("admin").addEventListener("keydown", (e) => e.stopPropagation());
   }
@@ -618,6 +628,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
         adminOk = st === 1;
         if (adminOk) {
           adminGod = false;
+          $("adminChip").classList.remove("hidden");
           adminOpen("panel");
           adMsg("adMsg", state === "play" || state === "dead" ? "Admin unlocked"
             : "Admin unlocked. Start a round first, these change your own snake.", false);
