@@ -2378,7 +2378,12 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
       case 20: { // admin login answer
         const st = d.getUint8(1);
         adminOk = st === 1;
-        if (adminOk) { adminGod = false; adminOpen("panel"); adMsg("adMsg", "Admin unlocked", false); }
+        if (adminOk) {
+          adminGod = false;
+          adminOpen("panel");
+          adMsg("adMsg", state === "play" || state === "dead" ? "Admin unlocked"
+            : "Admin unlocked. Start a round first, these change your own snake.", false);
+        }
         else if (st === 0) adMsg("adminMsg", "Wrong password.", true);
         else if (st === 2) adMsg("adminMsg", "This server has no admin password set.", true);
         else adMsg("adminMsg", "Too many tries. Wait a moment.", true);
