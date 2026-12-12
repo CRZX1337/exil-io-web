@@ -543,7 +543,11 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     if (which === "none") { if (state === "menu") $("menu").classList.remove("hidden"); }
     else $("menu").classList.add("hidden");
     if (which === "lock") { adMsg("adminMsg", ""); setTimeout(() => $("adminPw").focus(), 60); }
-    if (which === "panel") { adminBuild(); adMsg("adMsg", ""); }
+    if (which === "panel") {
+      adminBuild();
+      // god mode, length and speed need a snake in the arena; say so instead of "not possible"
+      adMsg("adMsg", state === "play" || state === "dead" ? "" : "Start a round first. These change your own snake.", false);
+    }
   }
 
   if ($("admin")) {
