@@ -639,15 +639,7 @@ body.app #toStart[hidden] { display: none; }
   </div>
 </div>
 
-<div id="admin" class="screen hidden">
-  <div class="card glass">
-    <h2>Admin panel</h2>
-    <p class="by">Only your own snake. Nothing here changes the arena for anyone else.</p>
-    <div id="adminBody"></div>
-    <p class="by" id="adMsg"></p>
-    <div class="overBtns"><button id="adClose">Close</button><button id="adLock">Lock</button></div>
-  </div>
-</div>
+<div id="admin" class="screen hidden"><div class="card glass"></div></div>
 
 <div id="over" class="screen hidden">
 
@@ -665,6 +657,7 @@ body.app #toStart[hidden] { display: none; }
   </div>
 </div>
 
+<script>window.__exilBuild = "9701376";</script>
 <script>
 "use strict";
 /* ============================================================================
@@ -2250,76 +2243,131 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   }
 
   /* ---------------- admin ----------------
-     Seven taps on the "Server-run world" line (or "at crzx.space" on phones) ask for the
-     server's admin password. The page sends only its sha256; the server compares it with
-     EXIL_ADMIN_HASH and answers [20, status]. Everything a logged-in admin can do here
-     changes their OWN snake; nothing in the panel touches other players.
+     Seven taps on the "Server-run world" line (or "at crzx.space" on phones), three fingers
+     on the arena, or Ctrl+Shift+A ask for the server's admin password. The page sends only
+     its sha256; the server compares it with EXIL_ADMIN_HASH and answers [20, status].
 
-     The controls are built here, not in the markup, so an old cached page cannot show an
-     empty panel. In the iOS app the native settings screen calls window.__exilAdmin.unlock(). */
+     The panel is rendered here, in one piece and with inline styles, so no stale markup and
+     no stylesheet or ad-blocker rule can leave an empty card behind. Everything it can do
+     changes the admin's OWN snake. */
   const ADMIN = { god: 0, mass: 1, speed: 2, kill: 3, food: 7 };
-  let adminOk = false, adminGod = false, adminBuilt = false;
-  const adMsg = (id, t, bad) => { const e = $(id); if (e) { e.textContent = t || ""; e.classList.toggle("bad", !!bad); } };
+  let adminOk = false, adminGod = false, adminBuilt = false, adminErr = "";
+  const cfgMsg = (t, bad) => {
+    const e = document.getElementById("cfgMsg");
+    if (e) { e.textContent = t || ""; e.style.color = bad ? "#ff9aa9" : "var(--dim)"; }
+  };
+  const msgById = (id, t, bad) => {
+    const e = $(id);
+    if (e) { e.textContent = t || ""; e.classList.toggle("bad", !!bad); }
+  };
   const adminSend = (bytes) => sendRaw(new Uint8Array(bytes));
   const adminF32 = (cmd, v) => { const b = new Uint8Array(6); b[0] = 21; b[1] = cmd; new DataView(b.buffer).setFloat32(2, v, true); adminSend(b); };
 
-  function adminBuild() { // the panel body: created once, then kept
+  const BTN = "flex:1 1 auto;min-height:44px;min-width:44px;padding:0 14px;border-radius:12px;" +
+    "border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:var(--text);" +
+    "font:inherit;font-size:14px;cursor:pointer";
+  const ROW = "display:flex;gap:8px;align-items:center;margin:10px 0;flex-wrap:wrap";
+  const LBL = "color:var(--dim);font-size:13px;min-width:64px";
+  const FIELD = "flex:1 1 120px;min-height:44px;padding:0 12px;border-radius:12px;" +
+    "border:1px solid rgba(255,255,255,.14);background:rgba(0,0,0,.3);color:var(--text);font:inherit;font-size:15px";
+
+  function adminRender() { // the whole card, once per page load
     if (adminBuilt) return;
-    const body = $("adminBody") || $("admin");
-    if (!body) return;
+    const card = document.querySelector("#admin .card");
+    if (!card) return;
     adminBuilt = true;
-    body.innerHTML = `
-      <div class="adRow"><span class="adLbl">God mode</span>
-        <button class="adSw" id="adGod" aria-pressed="false">off</button></div>
-      <div class="adRow"><span class="adLbl">Length</span>
-        <input id="adMass" type="number" inputmode="numeric" min="10" max="5000" step="50" value="400" aria-label="Length">
-        <button class="adBtn" id="adMassGo">Set</button></div>
-      <div class="adRow"><span class="adLbl">Speed</span>
-        <input id="adSpeed" type="range" min="0.5" max="3" step="0.1" value="1" aria-label="Speed">
-        <b id="adSpeedV">1.0x</b></div>
-      <div class="adRow"><button class="adBtn" id="adKill">Kill my snake</button>
-        <button class="adBtn" id="adFood">Pellets around me</button></div>`;
-    $("adGod").onclick = () => {
+    card.innerHTML = `
+      <h2 style="margin:0 0 6px;font-size:22px">Admin panel</h2>
+      <p style="margin:0 0 4px;color:var(--dim);font-size:13px">Only your own snake. Nothing here changes the arena for anyone else.</p>
+      <div data-row style="${ROW}"><span style="${LBL}">God mode</span>
+        <button id="cfgGod" style="${BTN};flex:0 0 auto;min-width:96px;border-radius:999px" aria-pressed="false">off</button></div>
+      <div data-row style="${ROW}"><span style="${LBL}">Length</span>
+        <input id="cfgMass" type="number" inputmode="numeric" min="10" max="5000" step="50" value="400"
+               aria-label="Length" style="${FIELD}">
+        <button id="cfgMassGo" style="${BTN};flex:0 0 auto">Set</button></div>
+      <div data-row style="${ROW}"><span style="${LBL}">Speed</span>
+        <input id="cfgSpeed" type="range" min="0.5" max="3" step="0.1" value="1" aria-label="Speed"
+               style="flex:2 1 130px;min-height:44px;accent-color:var(--accent)">
+        <b id="cfgSpeedV" style="font-variant-numeric:tabular-nums">1.0x</b></div>
+      <div data-row style="${ROW}"><button id="cfgKill" style="${BTN}">Kill my snake</button>
+        <button id="cfgFood" style="${BTN}">Pellets around me</button></div>
+      <p id="cfgMsg" style="min-height:1.3em;margin:8px 0;color:var(--dim);font-size:13px"></p>
+      <div style="display:flex;gap:10px;margin-top:6px">
+        <button id="cfgClose" style="${BTN}">Close</button>
+        <button id="cfgLock" style="${BTN}">Lock</button></div>
+      <p id="cfgVer" style="margin:10px 0 0;color:var(--dim);font-size:11px;letter-spacing:.06em"></p>`;
+
+    $("cfgGod").onclick = () => {
       adminGod = !adminGod;
       adminSend([21, ADMIN.god, adminGod ? 1 : 0]);
-      $("adGod").textContent = adminGod ? "on" : "off";
-      $("adGod").setAttribute("aria-pressed", adminGod ? "true" : "false");
+      $("cfgGod").textContent = adminGod ? "on" : "off";
+      $("cfgGod").setAttribute("aria-pressed", adminGod ? "true" : "false");
+      $("cfgGod").style.background = adminGod ? "rgba(255,61,129,.3)" : "rgba(255,255,255,.06)";
+      $("cfgGod").style.borderColor = adminGod ? "rgba(255,61,129,.65)" : "rgba(255,255,255,.18)";
     };
-    $("adMassGo").onclick = () => {
-      const v = Math.max(10, Math.min(5000, Number($("adMass").value) || 400));
-      $("adMass").value = String(v);
+    $("cfgMassGo").onclick = () => {
+      const v = Math.max(10, Math.min(5000, Number($("cfgMass").value) || 400));
+      $("cfgMass").value = String(v);
       adminF32(ADMIN.mass, v);
     };
-    $("adMass").addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") $("adMassGo").click(); });
-    $("adSpeed").oninput = () => { $("adSpeedV").textContent = Number($("adSpeed").value).toFixed(1) + "x"; };
-    $("adSpeed").onchange = () => adminF32(ADMIN.speed, Number($("adSpeed").value));
-    $("adKill").onclick = () => adminSend([21, ADMIN.kill]);
-    $("adFood").onclick = () => adminSend([21, ADMIN.food, 120]);
+    $("cfgMass").addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") $("cfgMassGo").click(); });
+    $("cfgSpeed").oninput = () => { $("cfgSpeedV").textContent = Number($("cfgSpeed").value).toFixed(1) + "x"; };
+    $("cfgSpeed").onchange = () => adminF32(ADMIN.speed, Number($("cfgSpeed").value));
+    $("cfgKill").onclick = () => adminSend([21, ADMIN.kill]);
+    $("cfgFood").onclick = () => adminSend([21, ADMIN.food, 120]);
+    $("cfgClose").onclick = () => adminOpen("none");
+    $("cfgLock").onclick = () => {
+      adminOk = false; adminGod = false;
+      document.getElementById("adminChip").classList.add("hidden");
+      adminOpen("none");
+      adminBuilt = false;
+      card.innerHTML = "";
+    };
+    showVersion();
+  }
+
+  async function showVersion() { // what this page is, and what the server answers: makes a stale page visible
+    const page = window.__exilBuild || "?";
+    let srv = "?";
+    try {
+      const r = await fetch("status", { cache: "no-store" });
+      if (r.ok) srv = (await r.json()).version || "?";
+    } catch {}
+    const e = document.getElementById("cfgVer");
+    if (e) e.textContent = "page " + page + " · server " + srv;
   }
 
   async function adminUnlock(pw) {
-    if (!pw) { adMsg("adminMsg", "Enter the password.", true); return; }
-    if (!window.crypto || !crypto.subtle) { adMsg("adminMsg", "Admin needs https.", true); return; }
-    if (!connected) { adMsg("adminMsg", "Not connected to the server yet.", true); return; }
+    if (!pw) { msgById("adminMsg", "Enter the password.", true); return; }
+    if (!window.crypto || !crypto.subtle) { msgById("adminMsg", "Admin needs https.", true); return; }
+    if (!connected) { msgById("adminMsg", "Not connected to the server yet.", true); return; }
     const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(pw));
     const hex = [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
-    adMsg("adminMsg", "Checking…");
+    msgById("adminMsg", "Checking…");
     adminSend([20, ...new TextEncoder().encode(hex)]);
   }
 
+  function setChip(show) {
+    const c = document.getElementById("adminChip");
+    if (c) c.classList.toggle("hidden", !show);
+  }
+
   function adminOpen(which) {
-    // the admin screens are their own overlay: the web menu must not show through them
-    $("admin").classList.toggle("hidden", which !== "panel");
-    $("adminLock").classList.toggle("hidden", which !== "lock");
-    if (which === "none") { if (state === "menu") $("menu").classList.remove("hidden"); }
-    else $("menu").classList.add("hidden");
-    // the gear is only for getting back in, never on top of an open panel
-    $("adminChip").classList.toggle("hidden", which !== "none" || !adminOk);
-    if (which === "lock") { adMsg("adminMsg", ""); setTimeout(() => $("adminPw").focus(), 60); }
-    if (which === "panel") {
-      adminBuild();
-      // god mode, length and speed need a snake in the arena; say so instead of "not possible"
-      adMsg("adMsg", state === "play" || state === "dead" ? "" : "Start a round first. These change your own snake.", false);
+    try {
+      $("admin").classList.toggle("hidden", which !== "panel");
+      $("adminLock").classList.toggle("hidden", which !== "lock");
+      setChip(which === "none" && adminOk);
+      if (which === "none") { if (state === "menu") $("menu").classList.remove("hidden"); }
+      else $("menu").classList.add("hidden");
+      if (which === "lock") { msgById("adminMsg", ""); setTimeout(() => $("adminPw").focus(), 60); }
+      if (which === "panel") {
+        adminRender();
+        cfgMsg(state === "play" || state === "dead" ? "" : "Start a round first. These change your own snake.", false);
+      }
+    } catch (e) {
+      adminErr = String(e && e.message || e);
+      msgById("adminMsg", "Panel error: " + adminErr, true);
+      cfgMsg("Panel error: " + adminErr, true);
     }
   }
 
@@ -2343,12 +2391,11 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     addEventListener("keydown", (e) => {
       if (e.ctrlKey && e.shiftKey && (e.key === "A" || e.key === "a")) { e.preventDefault(); adminOpen(adminOk ? "panel" : "lock"); }
     });
-    $("adminChip").onclick = () => adminOpen(adminOk ? "panel" : "lock");
+    const chip = document.getElementById("adminChip");
+    if (chip) chip.onclick = () => adminOpen(adminOk ? "panel" : "lock");
     $("adminGo").onclick = () => { const v = $("adminPw").value; $("adminPw").value = ""; adminUnlock(v); };
     $("adminPw").addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") { const v = $("adminPw").value; $("adminPw").value = ""; adminUnlock(v); } });
     $("adminClose").onclick = () => adminOpen("none");
-    $("adClose").onclick = () => adminOpen("none");
-    $("adLock").onclick = () => { adminOk = false; adminGod = false; $("adminChip").classList.add("hidden"); adminOpen("none"); };
     $("adminLock").addEventListener("keydown", (e) => e.stopPropagation());
     $("admin").addEventListener("keydown", (e) => e.stopPropagation());
   }
@@ -2401,20 +2448,20 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
         adminOk = st === 1;
         if (adminOk) {
           adminGod = false;
-          $("adminChip").classList.remove("hidden");
+          setChip(true);
           adminOpen("panel");
-          adMsg("adMsg", state === "play" || state === "dead" ? "Admin unlocked"
+          cfgMsg(state === "play" || state === "dead" ? "Admin unlocked"
             : "Admin unlocked. Start a round first, these change your own snake.", false);
         }
-        else if (st === 0) adMsg("adminMsg", "Wrong password.", true);
-        else if (st === 2) adMsg("adminMsg", "This server has no admin password set.", true);
-        else adMsg("adminMsg", "Too many tries. Wait a moment.", true);
+        else if (st === 0) msgById("adminMsg", "Wrong password.", true);
+        else if (st === 2) msgById("adminMsg", "This server has no admin password set.", true);
+        else msgById("adminMsg", "Too many tries. Wait a moment.", true);
         break;
       }
       case 22: { // [22, cmd, status]: 1 done, 0 not possible (usually: not alive)
         const cmd = d.getUint8(1), st = d.getUint8(2);
         const name = Object.keys(ADMIN).find((k) => ADMIN[k] === cmd) || "?";
-        adMsg("adMsg", st === 1 ? name + ": done" : name + ": not possible right now", st !== 1);
+        cfgMsg(st === 1 ? name + ": done" : name + ": not possible right now", st !== 1);
         break;
       }
 

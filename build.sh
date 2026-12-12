@@ -30,5 +30,8 @@ inline src/index.html offline.html src/app.js
 sed -i.bak "s|__WASM_BASE64__|$WASM_B64|" offline.html
 inline online/client/online.html index.html online/client/client.js
 sed -i.bak "s|__SERVER_URL__|${SERVER_URL:-__SERVER_URL__}|" index.html
+# which build this page is, shown in the admin panel (a stale page is then obvious)
+BUILD_TAG="$(git rev-parse --short HEAD 2>/dev/null || echo dev)"
+sed -i.bak "s|__BUILD__|$BUILD_TAG|g" index.html
 rm -f offline.html.bak index.html.bak
 echo "sim.wasm $(wc -c < build/sim.wasm) B -> offline.html $(wc -c < offline.html) B · online index.html $(wc -c < index.html) B"
