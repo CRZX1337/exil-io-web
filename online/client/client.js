@@ -500,8 +500,11 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     adminSend([20, ...new TextEncoder().encode(hex)]);
   }
   function adminOpen(which) {
+    // the admin screens are their own overlay: the web menu must not show through them
     $("admin").classList.toggle("hidden", which !== "panel");
     $("adminLock").classList.toggle("hidden", which !== "lock");
+    if (which === "none") { if (state === "menu") $("menu").classList.remove("hidden"); }
+    else $("menu").classList.add("hidden");
     if (which === "lock") { adMsg("adminMsg", ""); setTimeout(() => $("adminPw").focus(), 60); }
     if (which === "panel") adminRefresh();
   }
