@@ -542,6 +542,8 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     $("adminLock").classList.toggle("hidden", which !== "lock");
     if (which === "none") { if (state === "menu") $("menu").classList.remove("hidden"); }
     else $("menu").classList.add("hidden");
+    // the gear is only for getting back in, never on top of an open panel
+    $("adminChip").classList.toggle("hidden", which !== "none" || !adminOk);
     if (which === "lock") { adMsg("adminMsg", ""); setTimeout(() => $("adminPw").focus(), 60); }
     if (which === "panel") {
       adminBuild();
