@@ -54,7 +54,7 @@
   * { box-sizing: border-box; margin: 0; }
   html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--text);
     font-family: Outfit, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-    -webkit-user-select: none; user-select: none; touch-action: none; }
+    -webkit-user-select: none; user-select: none; }
   canvas#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
 
   .glass { background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
@@ -493,6 +493,64 @@ background: rgba(255, 255, 255, .04); color: #c6b6d8; cursor: pointer;
           -webkit-backdrop-filter: blur(7px) saturate(.85); backdrop-filter: blur(7px) saturate(.85); }
   #over .card { background: rgba(13,9,20,.95); border-color: rgba(255,255,255,.12);
                 box-shadow: 0 30px 80px rgba(0,0,0,.55); }
+/* The arena owns gestures. Menus remain scrollable even on a short phone. */
+canvas#gl { touch-action: none; -webkit-touch-callout: none; }
+.screen { overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; align-items: safe center;
+  grid-template-columns: minmax(0, 1fr); padding: max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left)); }
+body.app #toStart[hidden] { display: none; }
+@media (pointer: coarse), (hover: none) {
+  body:not(.playing) #board, body:not(.playing) #chatBar, body:not(.playing) #chat { display: none; }
+  body.lbOpen:not(.playing) .screen, body.chatOn:not(.playing) .screen {
+    padding-block: max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-bottom));
+    place-items: safe center center;
+  }
+  body.app:not(.playing) #over { padding-top: calc(env(safe-area-inset-top) + 60px); }
+  #menu .card, #over .card { padding: 18px; min-width: 0; }
+  #menu .keys, #over .keys, #menu .tech { display: none; }
+  #menu .rsw { flex-wrap: wrap; gap: 4px; }
+  #menu .rsw button, #chatTog, #chatSend, .overBtns button { min-width: 44px; min-height: 44px; }
+  #menu .rsw button { padding: 5px 9px; }
+  #name, #chatIn { font-size: 16px; }
+  #menu .skins { gap: 0; margin: 8px 0; }
+  #menu .skin { width: 44px; height: 44px; border: 6px solid transparent; background-clip: padding-box !important; border-radius: 15px; }
+  #menu .skin[aria-pressed=true] { outline: 2px solid white; outline-offset: -5px; transform: none; box-shadow: none; }
+  #menu a.mode { display: flex; align-items: center; min-height: 44px; margin: 0; }
+  #board { padding: 4px 9px 8px; max-width: calc((100vw - 40px) / var(--lbs,1)); }
+  #board h3 { font-size: 0; margin: 0; }
+  #board .lbsz { gap: 1px; padding: 0; }
+  #board .lbsz button { flex: none; width: calc(44px / var(--lbs,1)); height: calc(44px / var(--lbs,1)); font-size: calc(17px / var(--lbs,1)); }
+  #board.closed .lbsz button[data-d] { display: none; }
+  #board.closed { padding: 0; }
+  #board li .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  #chat { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 160px); }
+  #chatBar { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 114px); }
+  #chatIn { min-height: 44px; }
+}
+@media (max-width: 560px) {
+  body.app #board { top: calc(env(safe-area-inset-top) + 58px); right: 12px; }
+  #menu .rsw span { letter-spacing: .06em; }
+}
+@media (min-width: 650px) and (max-height: 540px) {
+  body:not(.app) #menu .card { display: grid; width: min(780px, 100%); padding: 14px 18px; column-gap: 20px;
+    grid-template-columns: minmax(0,1fr) minmax(0,1fr); align-items: center; }
+  #menu .brand, #menu #name, #menu #skins, #menu #play, #menu .net { grid-column: 1; }
+  #menu .brand svg { width: 34px; height: 34px; }
+  #menu .brand .logo { font-size: 32px; }
+  #menu .tag, #menu .keys, #menu .tech { display: none; }
+  #menu #qsw { grid-area: 1 / 2; border: 0; padding: 0; margin: 0; }
+  #menu #rsw { grid-area: 2 / 2; }
+  #menu #csw { grid-area: 3 / 2; align-self: start; }
+  #menu .mode:not(.dl) { grid-area: 4 / 2; }
+  #menu .dl { grid-area: 5 / 2; }
+  #menu #name { padding-block: 9px; min-height: 44px; margin-top: 6px; }
+  #menu #play { padding: 11px; min-height: 44px; }
+  #menu #skins { margin-block: 4px; }
+  #menu .net { margin: 0; }
+  #board:not(.sized) li:nth-child(n+5) { display: none; }
+  #mini { width: 100px; height: 100px; }
+  #stats { min-width: 0; padding: 9px 12px; }
+  #stats .big { font-size: 24px; }
+}
 </style>
 </head>
 <body>

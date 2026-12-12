@@ -55,10 +55,11 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   const APP = params.get("app") === "1";
   const appPost = (m) => { try { window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.exil && window.webkit.messageHandlers.exil.postMessage(m); } catch {} };
   let appJoined = false;
-  /* ---------------- controls: "drag" (steer toward your finger) or "stick" (floating joystick) ---------------- */
-  let control = (params.get("control") || store.get("exil.control") || "drag") === "stick" ? "stick" : "drag";
+
   if (APP) {
     document.body.classList.add("app");
+    if (params.get("home") !== "1") $("toStart").hidden = true;
+    else $("toStart").textContent = "Home";
     const qnm = params.get("name"), qsk = params.get("skin");
     if (qnm) store.set("exil.name", qnm.slice(0, 16));
     if (qsk) store.set("exil.skin", String(Math.max(0, Math.min(127, parseInt(qsk, 10) || 0))));
@@ -88,14 +89,11 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   E.palette = new Float32Array(SKINS.length * 8); // 128 main colours, then 128 stripe colours
   SKINS.forEach(([a, b], i) => [a, b].forEach((h, k) => [1, 3, 5].forEach((o, c) => { E.palette[(k * SKINS.length + i) * 4 + c] = parseInt(h.substr(o, 2), 16) / 255; })));
 
-  /* ---------------- Renderer: WebGPU, or WebGL 2 when chosen ----------------
-     If WebGPU fails (at start or later: driver reset, GPU process restart) the game
-     stops and shows why, with "Try again" and "Use WebGL instead"; it never
-     switches silently. ?renderer=webgl (or the menu) picks WebGL directly. */
+  // Auto falls back in place. Only an explicit WebGPU selection needs a dialog.
   const canvas = $("gl");
   const saved = store.get("exil.renderer") || "auto";
   // "webgl-alpha" and "webgl-nofill" were test settings (19 Nov 2026, no gain): plain WebGL now
-  const want = (new URLSearchParams(location.search).get("renderer") || saved).replace(/^webgl-(alpha|nofill)$/, "webgl");
+  const want = (params.get("renderer") || saved).replace(/^webgl-(alpha|nofill)$/, "webgl");
   // Is this browser running the site with its JavaScript/WebAssembly optimizer off
   // (Edge "Enhance your security on the web", Chrome "V8 optimizer" blocked)? That
   // mode also turns WebGPU off and makes the game ~30x slower. A tight loop tells:
@@ -114,7 +112,11 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     <b>Likely cause:</b> your browser runs this site in a high-security mode (its JavaScript/WebAssembly optimizer is off here), which also turns off WebGPU and makes the game run about 30× slower.
     <b>Edge:</b> Settings → Privacy, search and services → “Enhance your security on the web” → Exceptions → add <b>${site}</b> (or choose Basic).
     <b>Chrome:</b> Settings → Privacy and security → Site settings → JavaScript optimization → allow <b>${site}</b>. Then reload.</p>`;
-  function gpuProblem(title, detail) { // resolves when the player picks WebGL
+  function gpuProblem(title, detail) {
+    if (APP || want === "auto") {
+      if (APP) appPost({ t: "gpu-fallback" });
+      return Promise.resolve();
+    }
     return new Promise((done) => {
       const el = document.createElement("div");
       el.className = "screen"; el.style.cssText = "z-index:50;background:rgba(4,6,12,.9)";
@@ -131,27 +133,20 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
       document.body.appendChild(el);
     });
   }
-  const toWebGL = () => { location.href = location.pathname + "?renderer=webgl"; };
-  /* In the app there is nobody to click "Use WebGL instead" and no diagnostics worth showing:
-     fall back to WebGL on the spot, once per session, and tell the app about it. */
-  const appGpuFallback = () => {
-    if (!APP) return false;
-    try { if (sessionStorage.getItem("exil.app.gpu") === "1") return false; sessionStorage.setItem("exil.app.gpu", "1"); } catch {}
-    store.set("exil.renderer", "webgl");
-    appPost({ t: "gpu-fallback" });
-    const q = location.search.replace(/[?&]renderer=[^&]*/g, "");
-    location.replace(location.pathname + q);
-    return true;
+  const toWebGL = () => {
+    const url = new URL(location.href);
+    url.searchParams.set("renderer", "webgl");
+    location.replace(url.href);
   };
+
   let R = null, gpuDown = false, gpuRestarts = 0;
   const touchDevice = matchMedia("(hover: none)").matches || navigator.maxTouchPoints > 0;
   if (want !== "webgl") {
     try { R = await createGPU(canvas, E); }
     catch (e) {
       console.warn("WebGPU failed:", e);
-      // a browser with no WebGPU at all has nothing to fix: Auto goes straight to WebGL
-      if (APP && appGpuFallback()) return;
-      if (want !== "auto" || navigator.gpu) await gpuProblem("WebGPU isn't working", String(e && e.message || e));
+      if (APP) appPost({ t: "gpu-fallback" });
+      else if (want === "webgpu") await gpuProblem("WebGPU isn't working", String(e && e.message || e));
       R = null;
       if (canvas.getContext("webgpu")) canvas.replaceWith(canvas.cloneNode()); // a failed WebGPU attempt holds the canvas
     }
@@ -164,7 +159,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     r.device.lost.then((info) => {
       if (info.reason === "destroyed" || R !== r) return;
       if (touchDevice || document.hidden) restartGPU();
-      else { if (APP && appGpuFallback()) return; gpuProblem("WebGPU stopped", `The graphics device was lost: ${info.message || "no reason given"}`).then(toWebGL); }
+      else { gpuProblem("WebGPU stopped", `The graphics device was lost: ${info.message || "no reason given"}`).then(toWebGL); }
     });
     let shown = false; // a WebGPU error while playing: show the first one (the rest are usually the same)
     r.device.addEventListener("uncapturederror", (ev) => { if (!shown && R === r && !gpuDown) { shown = true; gpuProblem("WebGPU error", ev.error.message).then(toWebGL); } });
@@ -180,14 +175,13 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
         return;
       } catch (e) { console.warn("WebGPU restart failed:", e); await new Promise((ok) => setTimeout(ok, 400 * (i + 1))); }
     }
-    if (APP && appGpuFallback()) return;
     gpuProblem("WebGPU stopped", "The graphics device was lost and could not be started again.").then(toWebGL);
   }
   if (!R) R = createGL($("gl"), E);
   if (!R) { document.body.innerHTML = '<p style="padding:40px;font:18px system-ui;color:#fff">This game needs WebGPU or WebGL 2.</p>'; return; }
   const cv = $("gl");
   const QUAL = { sharp: 2, balanced: 1.25, fast: 1 };
-  let quality = store.get("exil.quality") || "sharp";
+  let quality = params.get("quality") || store.get("exil.quality") || "sharp";
   for (const b of $("rsw").querySelectorAll("button")) {
     b.setAttribute("aria-pressed", b.dataset.r === (store.get("exil.renderer") || "auto")); // after any "Use WebGL instead"
     b.onclick = () => { store.set("exil.renderer", b.dataset.r); location.href = location.pathname; };
@@ -197,14 +191,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   const markQ = () => { for (const b of qEl.querySelectorAll("button")) b.setAttribute("aria-pressed", b.dataset.q === quality); };
   for (const b of qEl.querySelectorAll("button")) b.onclick = () => { quality = b.dataset.q; store.set("exil.quality", quality); markQ(); resize(); };
   markQ();
-  const cEl = $("csw");
-  const markC = () => { for (const b of cEl.querySelectorAll("button")) b.setAttribute("aria-pressed", b.dataset.c === control); };
-  for (const b of cEl.querySelectorAll("button")) b.onclick = () => {
-    control = b.dataset.c; store.set("exil.control", control); markC();
-    if (control !== "stick") { stickId = null; stickHide(); }   // no half-shown stick after switching
-  };
-  markC();
-  if (!touchDevice) cEl.style.display = "none"; // a joystick is for thumbs; a mouse steers anyway
+
 
   let vw = 0, vh = 0;
   const miniEl = $("mini");
@@ -443,7 +430,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     setStatus("Connecting to server…");
     try { ws = new WebSocket(serverURL); } catch { setStatus("Can't reach the server", "bad"); return; }
     ws.binaryType = "arraybuffer";
-    ws.onopen = () => { connected = true; retry = 0; $("play").disabled = false; sendView(); startPings(); if (state !== "menu") join(); };
+    ws.onopen = () => { $("again").disabled = false; connected = true; retry = 0; $("play").disabled = false; sendView(); startPings(); if (state !== "menu") join(); };
     const take = (data, at) => { bytesIn += data.byteLength; msgAt = at; onMessage(new DataView(data)); };
     let held = null; // ?lagtest=1: every 4 s, hold everything for 200 ms (what a lost packet does to TCP)
     ws.onmessage = (e) => {
@@ -454,6 +441,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
       take(e.data, e.timeStamp || performance.now());
     };
     ws.onclose = () => {
+      $("again").disabled = true;
       connected = false; clearInterval(pingTimer); $("play").disabled = true; clearWorld(); me = -1;
       if (state === "play") { state = "dead"; showOver("Lost connection to the server"); }
       setStatus("Can't reach the server — retrying… (or play offline)", "bad");
@@ -539,7 +527,12 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
         addChat(name || "Player", text);
         break;
       }
-      case 7: setStatus("The server is full right now — try again soon, or play offline", "bad"); if (APP) appPost({ t: "full" }); state = "menu"; showMenu(); break;
+      case 7:
+        releaseInputs();
+        setStatus("The server is full right now — try again soon, or play offline", "bad");
+        // There is no visible Play button in the app. Retry on the next hello.
+        if (APP) { appJoined = false; appPost({ t: "full" }); }
+        state = "menu"; showMenu(); break;
     }
   }
 
@@ -575,6 +568,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   const run = { t0: 0, peak: 0, rankBest: 0, rankNow: 0, total: 0 }; let lastRun = null, grabPending = false;
   function start() {
     if (!connected) return;
+    releaseInputs();
     Object.assign(run, { t0: performance.now(), peak: 0, rankBest: 0, rankNow: 0, total: 0 }); localShot = null; touching = false;
     store.set("exil.name", nameEl.value.trim());
     if (!nameEl.value.trim()) autoName = BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)];
@@ -585,8 +579,14 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     nameEl.blur();
   }
   function showMenu() { document.body.classList.remove("playing"); $("over").classList.add("hidden"); $("menu").classList.remove("hidden"); requestAnimationFrame(() => { chatLog.scrollTop = chatLog.scrollHeight; }); }
-  function toMenu() { if (state !== "menu") sendRaw(new Uint8Array([4])); state = "menu"; showMenu(); }
+  function toMenu() {
+    releaseInputs();
+    if (APP) { if (params.get("home") === "1") appPost({ t: "home" }); return; }
+    if (state !== "menu") sendRaw(new Uint8Array([4]));
+    state = "menu"; showMenu();
+  }
   function showOver(by) {
+    releaseInputs();
     $("by").innerHTML = by;
     setTimeout(() => { if (state === "dead") { $("over").classList.remove("hidden"); document.body.classList.remove("playing"); } }, 900);
   }
@@ -656,41 +656,9 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   nameEl.addEventListener("keydown", (e) => { if (e.key === "Enter") start(); e.stopPropagation(); });
 
   /* ---------------- input (as offline) ---------------- */
-  let aim = 0, mouseBoost = false, keyBoost = false, touchBoost = false, keyTurn = 0, usingKeys = false; const keysDown = new Set();
+  let aim = 0, mouseBoost = false, keyBoost = false, keyTurn = 0, usingKeys = false; const keysDown = new Set();
   let mx = innerWidth / 2 + 100, my = innerHeight / 2;
-  /* The joystick is drawn where the thumb lands and vanishes on release; the snake keeps the
-     last direction. Pushing the knob to the rim (or a second finger) boosts. */
-  const stickEl = $("stick"), stickKnob = $("stickKnob");
-  const STICK_TRAVEL = 54, STICK_DEAD = 9, STICK_BOOST = 0.95, STICK_BOOST_HOLD = 140; // ms at the rim
-  let stickId = null, stickX0 = 0, stickY0 = 0, stickAim = 0, stickBoost = false, stickBoostAt = 0;
-  let touchBoostAt = 0; // a second finger boosts too, but only once it is held (a resting thumb must not)
-  function stickShow(x, y) {
-    stickX0 = x; stickY0 = y;
-    stickEl.style.left = x + "px"; stickEl.style.top = y + "px";
-    stickKnob.style.transform = "translate(0px, 0px)";
-    stickEl.classList.add("on");
-  }
-  function stickMove(x, y) {
-    const dx = x - stickX0, dy = y - stickY0, d = Math.hypot(dx, dy);
-    const k = d > STICK_TRAVEL ? STICK_TRAVEL / d : 1;
-    stickKnob.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
-    if (d > STICK_DEAD) stickAim = Math.atan2(dy, dx);
-    // boost only after the knob has stayed at the rim: brushing the edge while steering must not
-    if (d / STICK_TRAVEL >= STICK_BOOST) { if (!stickBoostAt) stickBoostAt = performance.now(); }
-    else stickBoostAt = 0;
-  }
-  function stickHide() { stickEl.classList.remove("on", "boost"); stickBoost = false; stickBoostAt = 0; }
-  function stickBoostActive() {
-    if (!stickBoostAt) { if (stickBoost) { stickBoost = false; stickEl.classList.remove("boost"); } return false; }
-    const on = performance.now() - stickBoostAt >= STICK_BOOST_HOLD;
-    if (on !== stickBoost) { stickBoost = on; stickEl.classList.toggle("boost", on); }
-    return on;
-  }
-  function touchBoostActive() {
-    if (!touchBoostAt) { touchBoost = false; return false; }
-    touchBoost = performance.now() - touchBoostAt >= 150;
-    return touchBoost;
-  }
+
   // The mouse takes over again only when it really moves: browsers also send "moves" when
   // the page changes under a still cursor, which used to swing the snake toward it.
   let keyAnchorX = 0, keyAnchorY = 0;
@@ -702,12 +670,12 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   function steerNow(now) {
     if (state !== "play") return;
     if (usingKeys) aim = (pred.on ? pred.a : me >= 0 ? ha[me] : aim) + keyTurn * 0.6;
-    else if (control === "stick") { if (stickId !== null) aim = stickAim; }
-    else aim = Math.atan2(my - innerHeight / 2, mx - innerWidth / 2);
-    sendInput(now, aim, mouseBoost || keyBoost || touchBoostActive() || stickBoostActive() ? 1 : 0);
+    else aim = touch.aim(now, mx, my);
+    sendInput(now, aim, mouseBoost || keyBoost || touch.boost(now) ? 1 : 0);
   }
   const onMouseMove = (e) => {
     if (e.pointerType !== "mouse") return;
+    touch.mouse();
     mx = e.clientX; my = e.clientY;
     if (usingKeys && Math.hypot(mx - keyAnchorX, my - keyAnchorY) > 6) usingKeys = false;
     steerNow(performance.now());
@@ -717,26 +685,19 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   cv.addEventListener("onpointerrawupdate" in window ? "pointerrawupdate" : "pointermove", onMouseMove);
   cv.addEventListener("mousedown", () => { mouseBoost = true; steerNow(performance.now()); });
   addEventListener("mouseup", () => { mouseBoost = false; steerNow(performance.now()); });
-  const touches = new Map();
-  const onTouch = () => {
-    if (touches.size >= 2) { if (!touchBoostAt) touchBoostAt = performance.now(); } else touchBoostAt = 0;
-    usingKeys = false;
-    if (control === "stick") {
-      const t = touches.values().next().value;
-      if (!t) { stickId = null; stickHide(); steerNow(performance.now()); return; }   // last direction stays
-      if (stickId === null || !touches.has(stickId)) { stickId = t.identifier; stickShow(t.clientX, t.clientY); stickAim = aim; }
-      const cur = touches.get(stickId);
-      if (cur) stickMove(cur.clientX, cur.clientY);
-      steerNow(performance.now());
-      return;
-    }
-    if (t) { mx = t.clientX; my = t.clientY; }
+  const touch = bindSteering(cv, params, store, () => state === "play", () => aim,
+    now => { usingKeys = false; steerNow(now); });
+  function releaseInputs() {
+    touch.reset(); keyBoost = mouseBoost = usingKeys = false; keyTurn = 0; keysDown.clear();
+  }
+  function interrupt() {
+    releaseInputs();
     steerNow(performance.now());
-  };
-  cv.addEventListener("touchstart", (e) => { for (const t of e.changedTouches) touches.set(t.identifier, t); onTouch(); e.preventDefault(); }, { passive: false });
-  cv.addEventListener("touchmove", (e) => { for (const t of e.changedTouches) touches.set(t.identifier, t); onTouch(); e.preventDefault(); }, { passive: false });
-  const endT = (e) => { for (const t of e.changedTouches) touches.delete(t.identifier); onTouch(); };
-  cv.addEventListener("touchend", endT); cv.addEventListener("touchcancel", endT);
+  }
+  addEventListener("blur", interrupt);
+  addEventListener("pagehide", interrupt);
+  addEventListener("orientationchange", interrupt);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) interrupt(); });
   /* ---------------- chat (small, bottom-left; on the start page too) ----------------
      The 💬 Chat button turns it on/off (greyed out when off; remembered). Next to it, while on,
      the small green ➤: it opens a box to type in (so does Enter in game), and sends. */
@@ -761,7 +722,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     if (atEnd) chatLog.scrollTop = chatLog.scrollHeight;             // follow new lines unless scrolled back to read
     setTimeout(() => el.classList.add("old"), 10000);                 // then they fade in game (still shown while typing)
   }
-  function openChat() { if (chatHidden) return; chatEl.classList.add("open"); chatIn.focus(); }
+  function openChat() { if (chatHidden) return; interrupt(); chatEl.classList.add("open"); chatIn.focus(); }
   function closeChat() { chatEl.classList.remove("open"); chatIn.value = ""; chatIn.blur(); }
   function sendChat(t) {
     const now = performance.now();
@@ -809,7 +770,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     }
     steerNow(performance.now()); // a key turn or boost goes out at once
   });
-  addEventListener("blur", () => { keyBoost = mouseBoost = false; keyTurn = 0; keysDown.clear(); });
+
 
   /* ---------------- labels (as offline: one atlas slot per snake) ---------------- */
   const TIERS = ["ROOKIE", "CASUAL", "HUNTER", "ELITE", "LEGEND"];
@@ -1235,6 +1196,6 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   if (APP) window.exilApp = { again: () => start(), home: () => toMenu(),
     setName: (n) => { nameEl.value = String(n || "").slice(0, 16); },
     setSkin: (i) => pickSkin(Math.max(0, Math.min(127, parseInt(i, 10) || 0))),
-    setControls: (c) => { control = c === "stick" ? "stick" : "drag"; store.set("exil.control", control); markC(); } };
+    setControls: touch.mode };
   requestAnimationFrame((t) => { last = t; frame(t); });
 })();

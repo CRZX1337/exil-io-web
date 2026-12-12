@@ -18,8 +18,8 @@ The online version uses the same rules and bots. A server runs the world (the of
 ## Controls
 | Action | Mouse | Keyboard | Touch |
 | --- | --- | --- | --- |
-| Steer | move the pointer | ← → / A D | drag |
-| Boost (costs length) | hold click | Space / Shift / ↑ / W | two fingers |
+| Steer | move the pointer | ← → / A D | drag or floating joystick |
+| Boost (costs length) | hold click | Space / Shift / ↑ / W | hold a second finger or hold the joystick at the rim |
 | Respawn / menu | | Enter / Esc | |
 | Chat (online) | 💬 Chat button | Enter, type, Enter (Esc closes; "Hide" hides it) | tap 💬 |
 | Performance overlay (off by default) | | P | |
@@ -56,6 +56,7 @@ Press **P* for:
 - a simulation benchmark in µs per step, normal being 10–40 µs.
 
 ## Source layout
+- `src/steering.js`: shared online/offline touch controls. Run `node --test tests/touch.test.cjs` for regression checks.
 - `src/sim.c`: the whole simulation (WebAssembly).
 - `src/app.js`: UI, input, HUD, labels and the main loop.
 - `src/render-gpu.js` / `src/render-gl.js`: the two renderers.

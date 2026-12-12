@@ -23,7 +23,7 @@ inline() {
     /\/\*__SHEET__\*\//      { cat(sheet); next }
     /\/\*__RENDER_GL__\*\//  { cat(gl);  next }
     /\/\*__RENDER_GPU__\*\// { cat(gpu); next }
-    /\/\*__APP__\*\//        { cat(app); next }
+    /\/\*__APP__\*\//        { cat("src/steering.js"); cat(app); next }
     { print }' "$1" > "$2"
 }
 inline src/index.html offline.html src/app.js
