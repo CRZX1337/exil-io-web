@@ -63,6 +63,12 @@ extern "C" {
     fn sim_bot_count() -> i32;
     fn sim_world_radius() -> f32;
     fn sim_killed_by(s: i32) -> i32;
+    /* admin power tools (sim-server.c); the password check happens here in Rust */
+    fn sim_set_god(s: i32, on: i32);
+    fn sim_set_speed(s: i32, m: f32);
+    fn sim_set_mass(s: i32, m: f32);
+    fn sim_kill_snake(s: i32);
+    fn sim_food_burst(s: i32, n: i32);
 }
 
 /// Read-only views of the simulation's static memory. Only the game thread uses
@@ -181,10 +187,34 @@ struct Client {
     reset: bool,           // a snapshot was dropped: resend everything
     cap: usize,            // size of its last snapshot: the next buffer is allocated once, right-sized
     msgs: u32,
+    admin: bool,           // passed the admin password (message 20): may send message 21
+    admin_try: u8,         // password attempts on this connection
+    admin_at: Option<Instant>, // when the last attempt came in (1.5 s apart)
 }
 
 #[derive(Default)]
 struct Stats { players: AtomicU32, conns: AtomicU32, tick: AtomicU32, step_ns: AtomicU64, send_ns: AtomicU64 }
+
+/// sha256 of the admin password, lowercase hex, from EXIL_ADMIN_HASH (read once at startup).
+/// Unset or malformed: the admin panel stays disabled, which is the safe default.
+fn admin_hash() -> Option<String> {
+    static H: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    H.get_or_init(|| {
+        let v = std::env::var("EXIL_ADMIN_HASH").ok()?;
+        let v = v.trim().to_ascii_lowercase();
+        let hex = v.len() == 64 && v.bytes().all(|b| b.is_ascii_hexdigit());
+        if !hex { eprintln!("EXIL_ADMIN_HASH is not a sha256 hex digest: admin disabled"); return None; }
+        Some(v)
+    }).clone()
+}
+
+/// Compare two byte strings without leaking where they differ.
+fn ct_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() { return false; }
+    let mut d = 0u8;
+    for i in 0..a.len() { d |= a[i] ^ b[i]; }
+    d == 0
+}
 
 /// A chat line as sent on: no control characters, at most 160 characters (480 bytes), trimmed.
 fn clean_chat(b: &[u8]) -> String {
@@ -206,6 +236,7 @@ struct Game {
     sim: Sim, clients: HashMap<u64, Client>, names: Vec<String>,
     t0: Instant, spectate: usize, spec_t: f32, stats: Arc<Stats>, snakes_out: Vec<SnakeOut>, live: Vec<u8>,
     food: FoodIndex,
+    admin_fail: u32, admin_fail_at: Instant, // wrong passwords from anyone, last minute: a global brake
 }
 
 impl Game {
@@ -226,7 +257,7 @@ impl Game {
             Ev::Open { id, tx } => {
                 let players = self.clients.values().filter(|c| c.slot >= 0).count().min(255) as u8;
                 let mut c = Client { tx, slot: -1, alive: false, aspect: 1.78, last: (0., 0., 900.), sent_pc: vec![0; self.sim.maxs], sent_from: vec![0; self.sim.maxs], sent_head: vec![(0, 0, 0); self.sim.maxs], sent_aim: vec![(0, 0); self.sim.maxs],
-                                     rect: Rect::EMPTY, pend: Vec::new(), npend: 0, rtt_ms: 0, interp10: 0, ahead10: 0, aligned: false, aims: false, aims16: false, chat_at: None, clk: 0, clk_lo: 0, clk_ok: false, offs: Default::default(), lates: Default::default(), jitter: -1, late_max: 0, in_seq: 0, in_tick: 0, reset: false, cap: 1024, msgs: 0 };
+                                     rect: Rect::EMPTY, pend: Vec::new(), npend: 0, rtt_ms: 0, interp10: 0, ahead10: 0, aligned: false, aims: false, aims16: false, chat_at: None, clk: 0, clk_lo: 0, clk_ok: false, offs: Default::default(), lates: Default::default(), jitter: -1, late_max: 0, in_seq: 0, in_tick: 0, reset: false, cap: 1024, msgs: 0, admin: false, admin_try: 0, admin_at: None };
                 let mut o = Out(Vec::new());
                 o.u8(1); o.u8(self.sim.maxs as u8); o.u16(self.sim.ring as u16); o.f32(self.sim.wr); o.u8(self.sim.bots as u8); o.u8(players);
                 Self::send(&mut c, o.0);
@@ -247,10 +278,118 @@ impl Game {
         let m = self.name_msg(s); self.broadcast(m);
     }
 
+    /* ---------------- admin ----------------
+       A page sends  [20, 64 bytes of the password's sha256 as lowercase hex]  and gets
+       [20, status] back: 1 accepted, 0 wrong, 2 this server has no admin password set,
+       4 too many tries / too fast. Only an accepted connection may send [21, ...].
+
+       The secret is never in the repository or the page: the server compares against
+       EXIL_ADMIN_HASH (systemd EnvironmentFile, /etc/exil-io/admin.env). Without it the
+       whole feature stays off, so a deployment cannot end up with a default password. */
+
+    fn admin_auth(&mut self, c: &mut Client, hex: &[u8]) {
+        const TRIES: u8 = 8;
+        // a second brake over all connections: 30 wrong passwords a minute lock the door for everyone,
+        // so opening sockets does not buy more guesses
+        if self.admin_fail_at.elapsed() > Duration::from_secs(60) { self.admin_fail = 0; self.admin_fail_at = Instant::now(); }
+        if self.admin_fail >= 30
+            || c.admin_try >= TRIES
+            || c.admin_at.is_some_and(|t| t.elapsed() < Duration::from_millis(1500))
+        {
+            Self::send(c, vec![20, 4]); // slow down: one try every 1.5 s, 8 per connection
+            return;
+        }
+        c.admin_try += 1;
+        c.admin_at = Some(Instant::now());
+        let Some(want) = admin_hash() else { Self::send(c, vec![20, 2]); return };
+        let got = String::from_utf8_lossy(hex).trim().to_ascii_lowercase();
+        let ok = got.len() == want.len() && ct_eq(got.as_bytes(), want.as_bytes());
+        c.admin = ok;
+        if ok { c.admin_try = 0; } else { self.admin_fail += 1; }
+        Self::send(c, vec![20, if ok { 1 } else { 0 }]);
+    }
+
+    /// [21, cmd, ...args] after a successful login. Answers [22, cmd, status]:
+    /// 1 done, 0 not possible (usually: not alive), 2 refused.
+    fn admin_cmd(&mut self, id: u64, c: &mut Client, d: &[u8]) {
+        let cmd = d[1];
+        let mut ok = 1u8;
+        let slot = c.slot;
+        let f32at = |o: usize| f32::from_le_bytes([d[o], d[o + 1], d[o + 2], d[o + 3]]);
+        match cmd {
+            0 if d.len() >= 3 => { // god mode on / off
+                if slot >= 0 { unsafe { sim_set_god(slot, d[2] as i32) } } else { ok = 0 }
+            }
+            1 if d.len() >= 6 => { // set my length (mass)
+                if slot >= 0 { unsafe { sim_set_mass(slot, f32at(2)) } } else { ok = 0 }
+            }
+            2 if d.len() >= 6 => { // my speed
+                if slot >= 0 { unsafe { sim_set_speed(slot, f32at(2)) } } else { ok = 0 }
+            }
+            3 => { // kill my snake (god mode included: this is the way out of it)
+                if slot >= 0 { unsafe { sim_kill_snake(slot) } } else { ok = 0 }
+            }
+            4 => { // clear every bot; they respawn over the next few seconds
+                for s in 0..self.sim.maxs {
+                    let p = self.sim.p(s);
+                    if p.alive != 0 && p.human == 0 { unsafe { sim_kill_snake(s as i32) } }
+                }
+            }
+            5 if d.len() >= 3 => { // announce: a chat line from ADMIN to everyone
+                let len = (d[2] as usize).min(d.len() - 3);
+                let text = clean_chat(&d[3..3 + len]);
+                if text.is_empty() { ok = 0; } else {
+                    let (name, tb) = (b"ADMIN".to_vec(), text.into_bytes());
+                    let mut o = Out(Vec::with_capacity(5 + name.len() + tb.len()));
+                    o.u8(9); o.u8(255); o.u8(name.len() as u8); o.0.extend_from_slice(&name);
+                    o.u16(tb.len() as u16); o.0.extend_from_slice(&tb);
+                    let m = o.0;
+                    Self::send(c, m.clone());
+                    self.broadcast_except(id, m);
+                }
+            }
+            6 if d.len() >= 3 => { // kick one player by slot: their page closes the socket
+                let target = d[2] as i32;
+                if target == slot { ok = 2; } else {
+                    let victim = self.clients.iter().find(|(_, o)| o.slot == target).map(|(i, _)| *i);
+                    match victim {
+                        Some(v) => {
+                            if let Some(o) = self.clients.get_mut(&v) { Self::send(o, vec![10]); }
+                            eprintln!("admin {id}: kick slot {target}");
+                        }
+                        None => ok = 0,
+                    }
+                }
+            }
+            7 if d.len() >= 3 => { // food burst around me
+                if slot >= 0 { unsafe { sim_food_burst(slot, if d[2] == 0 { 120 } else { d[2] as i32 }) } } else { ok = 0 }
+            }
+            8 => { // who is here (to pick a kick target): [23, n, (slot, len, name)*]
+                let mut list: Vec<(u8, Vec<u8>)> = Vec::new();
+                for i in 0..self.sim.maxs {
+                    let p = self.sim.p(i);
+                    if p.alive == 0 || p.human == 0 || i as i32 == slot { continue; }
+                    list.push((i as u8, self.names[i].as_bytes().to_vec()));
+                }
+                let mut o = Out(Vec::with_capacity(8 + list.len() * 18));
+                o.u8(23); o.u8(list.len().min(255) as u8);
+                for (i, b) in list.iter().take(255) {
+                    o.u8(*i); o.u8(b.len().min(48) as u8); o.0.extend_from_slice(&b[..b.len().min(48)]);
+                }
+                Self::send(c, o.0);
+                return; // no [22] answer: message 23 is the answer
+            }
+            _ => ok = 0,
+        }
+        Self::send(c, vec![22, cmd, ok]);
+    }
+
     fn on_msg(&mut self, id: u64, d: &[u8], at: Instant) {
         let Some(mut c) = self.clients.remove(&id) else { return };
         c.msgs += 1;
-        if c.msgs <= 240 && !d.is_empty() && (d.len() <= 64 || (d[0] == 7 && d.len() <= 560)) {
+        if c.msgs <= 240 && !d.is_empty()
+            && (d.len() <= 64 || (d[0] == 7 && d.len() <= 560) || (d[0] == 20 && d.len() <= 96) || (d[0] == 21 && d.len() <= 260))
+        {
             match d[0] {
                 1 if d.len() >= 5 => { // join / respawn
                     let aspect = (u16::from_le_bytes([d[2], d[3]]) as f32 / 1000.).clamp(0.3, 4.);
@@ -303,6 +442,8 @@ impl Game {
                         return;
                     }
                 }
+                20 if d.len() >= 2 => { self.admin_auth(&mut c, &d[1..]); }
+                21 if d.len() >= 2 && c.admin => { self.admin_cmd(id, &mut c, d); }
                 6 if d.len() >= 3 => {
                     c.rtt_ms = u16::from_le_bytes([d[1], d[2]]).min(1000);
                     if d.len() >= 4 { c.interp10 = d[3].min(120); }
@@ -667,7 +808,7 @@ fn game_thread(rx: smpsc::Receiver<Ev>, stats: Arc<Stats>, bots: i32) {
     let seed = (std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos() as u32) | 1;
     let sim = Sim::new(seed, bots);
     let (maxs, maxf) = (sim.maxs, sim.maxf);
-    let mut g = Game { t0: Instant::now(), sim, clients: HashMap::new(), names: vec![String::new(); maxs], spectate: 1, spec_t: 99., stats: stats.clone(), food: FoodIndex::new(maxf), snakes_out: Vec::new(), live: Vec::new() };
+    let mut g = Game { t0: Instant::now(), sim, clients: HashMap::new(), names: vec![String::new(); maxs], spectate: 1, spec_t: 99., stats: stats.clone(), food: FoodIndex::new(maxf), snakes_out: Vec::new(), live: Vec::new(), admin_fail: 0, admin_fail_at: Instant::now() };
     let dt = Duration::from_nanos(1_000_000_000 / 60);
     let mut next = Instant::now();
     let mut log_t = Instant::now();

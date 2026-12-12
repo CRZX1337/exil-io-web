@@ -135,6 +135,10 @@ static HState hist[MAXS][32];
 typedef struct { float hx, hy, dcx, dcy, r; u32 pc; } OldHead; /* r = 0: not alive then */
 static OldHead oldH[MAXS][32];
 static i32 killedBy[MAXS];       /* who killed each human (-1: the world edge) */
+/* admin power tools: set only through the password-gated admin messages (main.rs) */
+static u8 godS[MAXS];            /* 1: this snake cannot die */
+static float spdS[MAXS];         /* 0 or 1: normal speed; up to 4x */
+
 static float aspect[MAXS];       /* each player's screen width/height: sets its view */
 static i32 NB = 60;              /* bots live in slots 1..NB */
 static i32 isBot(i32 s) { return s >= 1 && s <= NB; }
@@ -463,7 +467,7 @@ static void spawnSnake(i32 s, float mass, i32 skin) {
 
 static void killSnake(i32 s, i32 killer) {
   Snake *k = &S[s];
-  if (!k->alive) return;
+  if (!k->alive || godS[s]) return; /* a god-mode admin cannot die */
   k->alive = 0;
   unlinkBody(s);
   if (k->near) {
@@ -490,7 +494,7 @@ static void moveSnake(i32 s, float dt) {
   }
 
   k->boost = k->wantBoost && k->mass > 14.f;
-  float speed = k->boost ? 430.f : 195.f;
+  float speed = (k->boost ? 430.f : 195.f) * (spdS[s] > 0.f ? spdS[s] : 1.f); /* admin speed */
   k->hx += k->dcx * speed * dt;
   k->hy += k->dcy * speed * dt;
 
@@ -1074,3 +1078,36 @@ i32 sim_max_snakes(void) { return MAXS; }
 i32 sim_bot_count(void) { return NB; }
 float sim_world_radius(void) { return WR; }
 i32 sim_killed_by(i32 s) { return killedBy[s]; }
+
+/* ---------------- admin power tools ----------------
+   Reached only through main.rs after the admin password check: the password is
+   sha256-compared there, so a normal page can never call these. */
+void sim_set_god(i32 s, i32 on) { if (s >= 0 && s < MAXS) godS[s] = on ? 1 : 0; }
+i32 sim_get_god(i32 s) { return s >= 0 && s < MAXS ? godS[s] : 0; }
+void sim_set_speed(i32 s, float m) {
+  if (s < 0 || s >= MAXS) return;
+  spdS[s] = m < 0.25f ? 0.25f : m > 4.f ? 4.f : m; /* 0.25x .. 4x */
+}
+void sim_set_mass(i32 s, float m) {
+  if (s < 0 || s >= MAXS || !S[s].alive) return;
+  Snake *k = &S[s];
+  k->mass = m < 10.f ? 10.f : m > 5000.f ? 5000.f : m;
+  k->r = minf(10.f + sqrtf_(k->mass) * 0.45f, 40.f);
+  k->spacing = k->r * 0.42f;
+  k->dropMass = 0.f; k->dropT = 0.f;
+}
+void sim_kill_snake(i32 s) { /* admin kill: also drops god mode so it really dies */
+  if (s < 0 || s >= MAXS) return;
+  godS[s] = 0;
+  killSnake(s, -1);
+}
+void sim_food_burst(i32 s, i32 n) {
+  if (s < 0 || s >= MAXS || !S[s].alive) return;
+  if (n < 1) n = 1;
+  if (n > 500) n = 500;
+  Snake *k = &S[s];
+  for (i32 i = 0; i < n; i++) {
+    float a = (float)i * 2.399963f, rr = 40.f + frand() * 520.f; /* golden angle: an even ring */
+    spawnFood(k->hx + cosf_(a) * rr, k->hy + sinf_(a) * rr, 1.f + frand() * 3.f, k->skin);
+  }
+}

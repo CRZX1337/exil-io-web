@@ -55,6 +55,38 @@ Press **P* for:
 - GPU time per pass (floor, food, snakes, labels, map), when the browser supports GPU timers;
 - a simulation benchmark in µs per step, normal being 10–40 µs.
 
+## Admin
+
+Seven taps on the "Server-run world" line in the menu open the password prompt. In the iOS
+app: Settings → About, seven taps on the version line.
+
+The password never lives in the repository or the page. The server reads
+`EXIL_ADMIN_HASH` (a sha256 hex digest of the password) from its environment; without it the
+feature is off and every attempt is answered with `2`. On this host the unit loads
+`/etc/exil-io/admin.env`, which survives deployments:
+
+```
+sudo install -d -m 700 /etc/exil-io
+printf 'EXIL_ADMIN_HASH=%s\n' "$(printf '%s' 'the password' | sha256sum | cut -d' ' -f1)" \
+  | sudo tee /etc/exil-io/admin.env >/dev/null
+sudo chmod 600 /etc/exil-io/admin.env
+sudo systemctl restart exil-io
+```
+
+The page hashes what is typed (`crypto.subtle`, so https only) and sends
+`[20, 64 bytes of hex]`; the server answers `[20, status]`: `1` accepted, `0` wrong, `2` no
+password configured, `4` too many tries. One try per 1.5 s and 8 per connection, plus 30 wrong
+passwords a minute lock the door for everyone. Only an accepted connection may send
+`[21, command, ...]`, answered with `[22, command, status]`:
+
+- `0 on|off` god mode, `1 f32` length (mass), `2 f32` speed (0.25–4x)
+- `3` kill my snake, `4` clear bots, `7 n` food burst around me
+- `5 len text` announce as `ADMIN` in chat, `6 slot` kick (the page closes the socket), `8` roster → `[23, n, (slot, len, name)*]`
+
+Powers run in the simulation on the server, so they affect everyone, and they end with the
+connection. Client-side limits stay client-side: there is no "unlimited" anything that the
+server does not grant.
+
 ## Source layout
 - `src/steering.js`: shared online/offline touch controls. Run `node --test tests/touch.test.cjs` for regression checks.
 - `src/sim.c`: the whole simulation (WebAssembly).

@@ -8,6 +8,9 @@ After=network-online.target
 User=exil-io
 WorkingDirectory=/srv/apps/exil-io
 Environment=PORT=8010 BIND=127.0.0.1 BOTS=60 WEB_ROOT=/srv/apps/exil-io
+# admin password: EXIL_ADMIN_HASH=<sha256 hex>. Outside the repository so deployments keep it;
+# the leading "-" keeps the unit valid when the file does not exist (admin is then off).
+EnvironmentFile=-/etc/exil-io/admin.env
 ExecStart=/srv/apps/exil-io/exil-io-server
 Restart=always
 RestartSec=2
