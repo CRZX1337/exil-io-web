@@ -444,7 +444,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
       $("again").disabled = true;
       connected = false; clearInterval(pingTimer); $("play").disabled = true; clearWorld(); me = -1;
       if (state === "play") { state = "dead"; showOver("Lost connection to the server"); }
-      setStatus(performance.now() - kickedAt < 8000 ? "Removed by an admin — reconnecting…"
+      setStatus(performance.now() - kickedAt < 8000 ? "Removed by an admin. Reconnecting…"
         : "Can't reach the server — retrying… (or play offline)", "bad");
       setTimeout(connect, Math.min(10000, 1500 * ++retry));
     };
@@ -526,12 +526,15 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   }
   if ($("admin")) {
     let taps = 0, tapAt = 0;
-    const tech = document.querySelector("#menu .tech");
-    if (tech) tech.addEventListener("click", () => {
+    const tapOnce = () => {
       const now = performance.now();
-      taps = now - tapAt > 1200 ? 1 : taps + 1; tapAt = now;
+      taps = now - tapAt > 1500 ? 1 : taps + 1; tapAt = now;
       if (taps >= 7) { taps = 0; interrupt(); adminOpen("lock"); }
-    });
+    };
+    // .tech is desktop, .at ("at crzx.space") is also there on phones, where .tech is hidden
+    for (const el of [document.querySelector("#menu .tech"), document.querySelector("#menu .at")]) {
+      if (el) el.addEventListener("click", tapOnce);
+    }
     $("adminGo").onclick = () => { const v = $("adminPw").value; $("adminPw").value = ""; adminUnlock(v); };
     $("adminPw").addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") { const v = $("adminPw").value; $("adminPw").value = ""; adminUnlock(v); } });
     $("adminClose").onclick = () => adminOpen("none");
