@@ -185,7 +185,8 @@ static struct {
 #define VIS AR.vis
 
 static u32 tick;
-static i32 playerKiller = -1;
+static i32 playerKiller = -1, playerCause = 2;
+static float dangerMassRatio = 0.4f, dangerHead = 320.f, dangerBody = 220.f;
 
 #define DT (1.f / 60.f)
 
@@ -469,13 +470,15 @@ static void spawnSnake(i32 s, float mass, i32 skin) {
   syncBody(s);
 }
 
-typedef struct { i32 killer, victim; } KillEv;
+typedef struct { i32 killer, victim, cause, victimTier, victimMass, killerTier, killerMass, hitX, hitY; } KillEv;
 static KillEv kev[16]; static i32 nkev;
 
-static void killSnake(i32 s, i32 killer) {
+/* cause: 0 CUT, 1 HEAD_ON, 2 EDGE, 3 RISK, 4 ADMIN, 5 RESPAWN */
+static void killSnake(i32 s, i32 killer, i32 cause) {
   Snake *k = &S[s];
   if (!k->alive) return;
-  if (killer >= 0 && (s == 0 || killer == 0) && nkev < 16) kev[nkev++] = (KillEv){killer, s};
+  if ((s == 0 || killer == 0) && nkev < 16)
+    kev[nkev++] = (KillEv){killer, s, cause, S[s].tier, (i32)S[s].mass, killer >= 0 ? S[killer].tier : 0, killer >= 0 ? (i32)S[killer].mass : 0, (i32)k->hx, (i32)k->hy};
   k->alive = 0;
   unlinkBody(s);
   if (k->near) {
@@ -485,7 +488,7 @@ static void killSnake(i32 s, i32 killer) {
     deathX = TX(s, k->n / 3); deathY = TY(s, k->n / 3); deathTick = tick;
   }
   if (killer >= 0) S[killer].kills++;
-  if (s == 0) playerKiller = killer;
+  if (s == 0) { playerKiller = killer; playerCause = cause; }
   k->respawnT = 1.5f + frand() * 3.f;
 }
 
@@ -776,7 +779,7 @@ static void farThink(i32 s, float dt) {
   k->tang = atan2f_(k->ty - k->hy, k->tx - k->hx);
   /* one model for every tier: the same small background growth and risk */
   if (k->mass < MASS_MAX) k->mass += T_GROW * dt;
-  if (frand() < T_RISK * dt) killSnake(s, -1);
+  if (frand() < T_RISK * dt) killSnake(s, -1, 3);
 }
 
 /* Difficulty: 0 relaxed, 1 normal, 2 brutal. It changes the level mix of new bots
@@ -815,7 +818,7 @@ static void maintainFood(i32 budget) {
 static void refillFood(void);
 
 /* ---------- simulation step ---------- */
-static i32 deaths[MAXS * 2];
+static i32 deaths[MAXS * 3];
 
 static void step(float dt) {
   tick++;
@@ -835,9 +838,15 @@ static void step(float dt) {
   for (i32 s = 0; s < NS; s++) {
     if (!S[s].alive || !S[s].near) continue;
     i32 h = hitTest(s);
-    if (h != -1 && S[s].inv <= 0.f) { deaths[nd++] = s; deaths[nd++] = h; }
+    if (h == -1 || S[s].inv > 0.f) continue;
+    i32 cause = h == -2 ? 2 : 0;
+    if (h >= 0) { // heads touching at the kill: a head-on, else a body cut
+      float dx = S[s].hx - S[h].hx, dy = S[s].hy - S[h].hy, rr = (S[s].r + S[h].r) * 1.1f;
+      if (dx * dx + dy * dy < rr * rr) cause = 1;
+    }
+    deaths[nd++] = s; deaths[nd++] = h; deaths[nd++] = cause;
   }
-  for (i32 i = 0; i < nd; i += 2) killSnake(deaths[i], deaths[i + 1] >= 0 ? deaths[i + 1] : -1);
+  for (i32 i = 0; i < nd; i += 3) killSnake(deaths[i], deaths[i + 1] >= 0 ? deaths[i + 1] : -1, deaths[i + 2]);
 
   for (i32 s = 0; s < NS; s++) if (S[s].alive && S[s].near) eat(s, dt);
   predictHeads();
@@ -861,7 +870,7 @@ static void step(float dt) {
 EXPORT("init") void init(u32 seed, i32 bots) {
   rs = seed ? seed : 1u;
   NS = bots + 1 > MAXS ? MAXS : bots + 1;
-  nfree = 0; foodHigh = 0; tick = 0; playerKiller = -1; nkev = 0; warm = 0;
+  nfree = 0; foodHigh = 0; tick = 0; playerKiller = -1; playerCause = 2; nkev = 0; warm = 0;
   for (i32 i = 0; i < MAXF; i++) { F[i].v = 0; fCell[i] = -1; }
   __builtin_memset(fHead, 0xff, sizeof fHead); __builtin_memset(fBits, 0, sizeof fBits); /* every cell empty */
   for (i32 s = 0; s < MAXS; s++) S[s].alive = 0;
@@ -877,19 +886,40 @@ EXPORT("init") void init(u32 seed, i32 bots) {
 
 static float camX, camY;
 EXPORT("spawnPlayer") void spawnPlayer(i32 skin) {
-  S[0].tier = 0; spawnSnake(0, 16.f, skin); playerKiller = -1; /* 16: boost works from the first second */
+  S[0].tier = 0; spawnSnake(0, 16.f, skin); playerKiller = -1; playerCause = 2; /* 16: boost works from the first second */
   camX = focX = S[0].hx; camY = focY = S[0].hy;
   /* two bots come to the new player instead of leaving him alone in an empty field */
   warm = 2;
-  for (i32 s = 1; s <= 2; s++) { if (S[s].alive) killSnake(s, -1); S[s].respawnT = 0.25f * (float)s; }
+  for (i32 s = 1; s <= 2; s++) { if (S[s].alive) killSnake(s, -1, 5); S[s].respawnT = 0.25f * (float)s; }
   refillFood(); /* also re-centres the collision window on the new view at once */
 }
 
-/* Kill events since the page last read them: [killer, victim] pairs. The page clears
-   them after building its feed. */
+/* Kill events since the page last read them: 9 x i32 each (killer, victim, cause,
+   victim tier/mass, killer tier/mass, hit x/y). The page clears them after its feed. */
 EXPORT("eventsPtr") KillEv *eventsPtr(void) { return kev; }
 EXPORT("eventsCount") i32 eventsCount(void) { return nkev; }
 EXPORT("eventsClear") void eventsClear(void) { nkev = 0; }
+EXPORT("playerCause") i32 playerCauseExport(void) { return playerCause; }
+EXPORT("setDangerParams") void setDangerParams(float ratio, float head, float body) {
+  dangerMassRatio = ratio > 0.f ? ratio : 0.4f;
+  dangerHead = head > 0.f ? head : 320.f;
+  dangerBody = body > 0.f ? body : 220.f;
+}
+EXPORT("playerDanger") i32 playerDanger(void) {
+  Snake *p = &S[0];
+  if (!p->alive) return 0;
+  for (i32 s = 1; s < NS; s++) {
+    Snake *k = &S[s];
+    if (!k->alive || k->mass < p->mass * dangerMassRatio) continue;
+    float dx = k->hx - p->hx, dy = k->hy - p->hy;
+    if (dx * dx + dy * dy < dangerHead * dangerHead) return 1;
+    for (i32 j = 0; j < k->n; j++) {
+      float bx = TX(s, j) - p->hx, by = TY(s, j) - p->hy;
+      if (bx * bx + by * by < dangerBody * dangerBody) return 1;
+    }
+  }
+  return 0;
+}
 /* Fill food around a new focus at once (spawn, respawn, menu). */
 static void refillFood(void) { rebuild(); for (i32 t = 0; t < 400; t++) maintainFood(64); }
 EXPORT("killPlayer") void killPlayer(void) { S[0].alive = 0; unlinkBody(0); }

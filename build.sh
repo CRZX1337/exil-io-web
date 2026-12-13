@@ -15,12 +15,17 @@ if command -v "${WASM_OPT:-wasm-opt}" >/dev/null 2>&1; then
     --enable-mutable-globals --enable-nontrapping-float-to-int -o build/sim.wasm
 fi
 WASM_B64="$(base64 < build/sim.wasm | tr -d '\n')"
+# one config for the pages and the Rust server; the page reads this generated global
+printf 'window.CAREER_CONFIG = %s;\n' "$(cat src/career-config.json)" > build/career-config.js
 
 # inline <template> <out>: each placeholder line /*__NAME__*/ becomes that file's contents
 inline() {
-  awk -v gl=src/render-gl.js -v gpu=src/render-gpu.js -v sheet=src/sheet.js -v app="$3" '
+  awk -v gl=src/render-gl.js -v gpu=src/render-gpu.js -v sheet=src/sheet.js -v app="$3" -v career=src/career.js -v careerCss=src/career.css -v careerCfg=build/career-config.js '
     function cat(f,   l) { while ((getline l < f) > 0) print l; close(f) }
     /\/\*__SHEET__\*\//      { cat(sheet); next }
+    /\/\*__CAREER_CSS__\*\// { cat(careerCss); next }
+    /\/\*__CAREER_CONFIG__\*\// { cat(careerCfg); next }
+    /\/\*__CAREER__\*\//     { cat(career); next }
     /\/\*__RENDER_GL__\*\//  { cat(gl);  next }
     /\/\*__RENDER_GPU__\*\// { cat(gpu); next }
     /\/\*__APP__\*\//        { cat("src/steering.js"); cat(app); next }

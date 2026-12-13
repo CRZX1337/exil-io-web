@@ -595,9 +595,6 @@ body.app #toStart[hidden] { display: none; }
   .feed .fe.out { opacity: 0; transform: translateY(-6px); }
   .toast { position: fixed; left: 50%; top: 38%; transform: translate(-50%,-50%) scale(.9); z-index: 9; padding: 12px 22px; border-radius: 14px; font: 800 22px/1 'Bricolage Grotesque', system-ui, sans-serif; letter-spacing: .06em; color: #1a0710; background: linear-gradient(90deg,#ffd166,#ff8a3d); box-shadow: 0 18px 50px rgba(255,90,60,.4); opacity: 0; pointer-events: none; transition: opacity .18s, transform .18s; }
   .toast.on { opacity: 1; transform: translate(-50%,-50%) scale(1); }
-  #stats .tier { font: 700 10px/1.2 Inter, system-ui, sans-serif; letter-spacing: .14em; color: #ffd166; margin-top: 5px; text-transform: uppercase; }
-  .career { margin: -8px 0 4px; font: 600 12px/1.4 Inter, system-ui, sans-serif; color: var(--dim); text-align: center; }
-  .career:empty { display: none; }
   .advBtn { width: 100%; min-height: 40px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255,255,255,.05); color: var(--text); font: 600 13px/1 inherit; cursor: pointer; }
   .advBtn:hover { background: rgba(255,255,255,.1); }
   .adv { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
@@ -618,6 +615,7 @@ body.app #toStart[hidden] { display: none; }
   .runline { color: var(--dim); font-size: 13px; margin: 8px 0 14px; font-variant-numeric: tabular-nums; }
   #chatLog .muted { opacity: .55; }
   #chatLog b { cursor: pointer; }
+/*__CAREER_CSS__*/
 </style>
 </head>
 <body>
@@ -629,9 +627,9 @@ body.app #toStart[hidden] { display: none; }
 
 <div id="perf" class="hud glass off"></div>
 <div id="stats" class="hud game glass">
+  <div id="careerHud" class="careerHud"></div>
   <div class="label">Length</div>
   <div class="big" id="len">10</div>
-  <div class="tier" id="tier">LV 1 · ROOKIE</div>
   <div class="sub">Rank <b id="rank">–</b> of <b id="total">–</b> · Kills <b id="kills">0</b></div>
 </div>
 <div id="board" class="hud glass"><h3>Leaderboard<span class="lbsz"><button data-d="-1" title="Smaller leaderboard" aria-label="Smaller leaderboard">−</button><button data-d="1" title="Bigger leaderboard" aria-label="Bigger leaderboard">+</button><button id="lbX" title="Hide the leaderboard" aria-label="Hide or show the leaderboard">×</button></span></h3><ol id="lb"></ol><div class="lbE" data-rs="w" title="Drag to resize (double-click: fit)"></div><div class="lbE" data-rs="s" title="Drag to resize (double-click: fit)"></div><div id="lbGrip" data-rs="ws" title="Drag to resize (double-click: fit)"></div></div>
@@ -644,13 +642,13 @@ body.app #toStart[hidden] { display: none; }
     <div class="brand"><svg viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="og" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff3d81"/><stop offset=".52" stop-color="#ff8a3d"/><stop offset="1" stop-color="#ff8a3d"/></linearGradient></defs><path d="M24 7a17 17 0 1 1-14.7 8.5" fill="none" stroke="url(#og)" stroke-width="7" stroke-linecap="round"/><circle cx="14.2" cy="10.1" r="6.2" fill="#ffd166"/><circle cx="16.3" cy="8.6" r="1.7" fill="#070a12"/></svg><div><div class="logo">exil-io</div><div class="at">at crzx.space</div></div></div>
 
     <p class="tag">Online · eat, grow, cut them off.</p>
+    <div id="careerMenu"></div>
     <input id="name" maxlength="16" placeholder="Your nickname (blank: a random one)" autocomplete="off" spellcheck="false">
     <div class="skins" id="skins" role="group" aria-label="Skin"></div>
     <button class="play" id="play">PLAY ONLINE</button>
     <div class="net" id="net">Connecting…</div>
     <a class="mode" href="offline.html">Play offline instead (runs on this device) →</a>
     <a class="mode dl" href="offline.html" download="exil-io-offline.html" title="One file: open it in a browser to play without internet">⬇ Download the offline game</a>
-    <div class="career" id="career"></div>
     <div class="keys"><span class="nw"><kbd>Mouse</kbd> steer</span> · <span class="nw"><kbd>Click</kbd>/<kbd>Space</kbd> boost</span><br><span class="nw"><kbd>←</kbd><kbd>→</kbd> steer with keys</span> · <span class="nw">Touch: drag or joystick</span>, <span class="nw">2 fingers boost</span> · <span class="nw"><kbd>P</kbd> perf</span> · <span class="nw"><kbd>M</kbd> sound</span></div>
     <button class="advBtn" id="advBtn" aria-expanded="false">⚙ Settings &amp; graphics</button>
     <div class="adv" id="adv" hidden>
@@ -670,6 +668,8 @@ body.app #toStart[hidden] { display: none; }
         <span>Sound</span>
         <button data-s="on">On</button><button data-s="off">Off</button>
       </div>
+      <div id="careerSettings"></div>
+      <div id="feedback"></div>
       <div class="tech">Server-run world · GPU-drawn · now: <span id="rnow">…</span></div>
     </div>
   </div>
@@ -708,12 +708,14 @@ body.app #toStart[hidden] { display: none; }
     <h2 id="overTitle">Run over</h2>
     <p class="by" id="by"></p>
     <p class="runline" id="runline"></p>
+    <div id="careerDeath"></div>
     <div class="grid3">
       <div><b id="oLen">0</b><span>Length</span></div>
       <div><b id="oKills">0</b><span>Kills</span></div>
       <div><b id="oBest">0</b><span>Best</span></div>
     </div>
-    <button class="play" id="again">PLAY AGAIN</button>
+    <button class="play" id="revenge" hidden>REVENGE</button>
+    <button class="overSecondary" id="again">PLAY AGAIN</button>
     <div class="overBtns"><button id="toStart">Start screen</button><button id="share" title="Share this run">Share result</button><button id="sheet" title="A picture with this run's numbers and the moment you died">⬇ Sheet</button></div>
     <div class="keys"><kbd>Enter</kbd> to respawn · <kbd>Esc</kbd> start screen</div>
   </div>
@@ -722,6 +724,8 @@ body.app #toStart[hidden] { display: none; }
 <script>window.__exilBuild = "__BUILD__";</script>
 <script>
 "use strict";
+/*__CAREER_CONFIG__*/
+/*__CAREER__*/
 /*__RENDER_GL__*/
 /*__RENDER_GPU__*/
 /*__SHEET__*/

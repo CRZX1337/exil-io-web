@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily backup of the exil-io career database
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=10m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

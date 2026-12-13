@@ -74,6 +74,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   const sfx = createSfx(store.get("exil.sound") !== "off");
   addEventListener("pointerdown", () => sfx.resume(), { once: true });
   addEventListener("keydown", () => sfx.resume(), { once: true });
+  Career.init({ mode: "online", sfx });
 
   /* ---------------- the memory block the renderers read ---------------- */
   const NS = 160, RING = 512, RMASK = RING - 1, MAXF = 8192, INTERP = 4; // INTERP: ticks behind the newest snapshot
@@ -715,12 +716,19 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
         addChat(name || "Player", text);
         break;
       }
-      case 10: { // kill feed: killer, victim (255 = the world edge)
+      case 10: { // kill: killer, victim, cause, tiers, masses, hit point (first 3 bytes are the old feed fields)
         const killer = d.getUint8(1), victim = d.getUint8(2);
-        const kn = killer === 255 ? "The edge" : nameOf(killer), vn = nameOf(victim);
-        if (killer === me) { feed(`You cut off ${vn}`); toast("CUT OFF"); sfx.kill(); }
-        else if (victim === me) feed(`${kn} cut you off`);
-        else feed(`${kn} ✂ ${vn}`);
+        const cause = d.byteLength > 3 ? d.getUint8(3) : 0;
+        const victimTier = d.byteLength > 4 ? d.getUint8(4) : (tier[victim] || 0);
+        const killerTier = d.byteLength > 5 ? d.getUint8(5) : (killer === 255 ? 0 : tier[killer] || 0);
+        const victimMass = d.byteLength >= 10 ? d.getUint32(6, true) : Math.round(mass[victim] || 0);
+        const killerMass = d.byteLength >= 14 ? d.getUint32(10, true) : (killer === 255 ? 0 : Math.round(mass[killer] || 0));
+        const hitX = d.byteLength >= 16 ? d.getInt16(14, true) : 0;
+        const hitY = d.byteLength >= 18 ? d.getInt16(16, true) : 0;
+        const victimColor = victim >= 0 && victim < NS && SKINS[skin[victim]] ? SKINS[skin[victim]][0] : "";
+        const info = Career.onKill({ killer, victim, cause, victimTier, victimMass, killerTier, killerMass, hitX, hitY, victimColor, names: nameOf, me });
+        if (victim === me && info && info.youDie) lastDeath = { killer: killer === 255 ? "The edge" : nameOf(killer), killerSkin: killer === 255 ? 0 : (skin[killer] || 0), killerTier, killerMass, cause };
+        if (info && info.hitStop) hitStopUntil = performance.now() + info.hitStop;
         break;
       }
       case 7:
@@ -756,7 +764,6 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   const nameEl = $("name"); nameEl.value = store.get("exil.name") ?? "";
   // One best and one career across online and offline (same origin, same browser).
   let best = Math.max(+(store.get("exil.best") ?? 0), +(store.get("exil.best.online") ?? 0));
-  const career = (() => { try { return JSON.parse(store.get("exil.career") || "{}") || {}; } catch { return {}; } })();
   // No nickname typed: a random name from the computer snakes' list, picked anew each game
   let autoName = BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)];
   const playerName = () => nameEl.value.trim() || autoName;
@@ -764,21 +771,24 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   let lastMassOn = -1, champId = -1;
 
   // this run's numbers, for the information sheet
-  const run = { t0: 0, peak: 0, rankBest: 0, rankNow: 0, total: 0, tier: -1 }; let lastRun = null, grabPending = false;
+  const run = { t0: 0, peak: 0, rankBest: 0, rankNow: 0, total: 0 }; let lastRun = null, grabPending = false;
+  let hitStopUntil = 0, deathSlowUntil = 0, lastDeath = null;
   function start() {
     if (!connected) return;
     releaseInputs(); sfx.click();
-    Object.assign(run, { t0: performance.now(), peak: 0, rankBest: 0, rankNow: 0, total: 0, tier: -1 }); localShot = null; touching = false; lastMassOn = -1;
+    hitStopUntil = deathSlowUntil = 0; lastDeath = null;
+    Object.assign(run, { t0: performance.now(), peak: 0, rankBest: 0, rankNow: 0, total: 0 }); localShot = null; touching = false; lastMassOn = -1;
     store.set("exil.name", nameEl.value.trim());
     if (!nameEl.value.trim()) autoName = BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)];
     join();
+    Career.startRun("online");
     state = "play"; document.body.classList.add("playing");
     $("menu").classList.add("hidden"); $("over").classList.add("hidden");
     closeTut();
     requestAnimationFrame(resize); // the HUD just appeared: the minimap ring may have moved
     nameEl.blur();
   }
-  function showMenu() { document.body.classList.remove("playing"); $("over").classList.add("hidden"); $("menu").classList.remove("hidden"); renderCareer(); requestAnimationFrame(() => { chatLog.scrollTop = chatLog.scrollHeight; }); }
+  function showMenu() { document.body.classList.remove("playing"); $("over").classList.add("hidden"); $("menu").classList.remove("hidden"); Career.renderMenu(); requestAnimationFrame(() => { chatLog.scrollTop = chatLog.scrollHeight; }); }
   function toMenu() {
     releaseInputs(); sfx.boost(false);
     if (APP) { if (params.get("home") === "1") appPost({ t: "home" }); return; }
@@ -788,14 +798,10 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   }
   function showOver(by) {
     releaseInputs();
-    $("by").innerHTML = by;
+    if (by) $("by").innerHTML = by;
     setTimeout(() => { if (state === "dead") { $("over").classList.remove("hidden"); document.body.classList.remove("playing"); } }, 900);
   }
   function closeTut() { const t = $("tut"); if (t) t.classList.add("hidden"); store.set("exil.seen", "1"); }
-  function renderCareer() {
-    const el = $("career"); if (!el) return;
-    el.textContent = career.runs ? `Best ${(career.best || 0).toLocaleString()} · ${career.runs} run${career.runs === 1 ? "" : "s"} · ${career.kills || 0} kill${(career.kills || 0) === 1 ? "" : "s"}` : "";
-  }
   function shareRun() {
     if (!lastRun) return;
     const d = lastRun, text = `${d.length.toLocaleString()} length · ${d.kills} kill${d.kills === 1 ? "" : "s"}${d.rankNow ? ` · #${d.rankNow} of ${d.total}` : ""} — exil-io online`;
@@ -851,27 +857,31 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     if (state !== "play") return;
     state = "dead";
     const len = Math.floor(m * 10), isBest = len > best;
-    sfx.death(); sfx.boost(false);
+    sfx.boost(false);
     if (isBest) { best = len; store.set("exil.best", best); }
     if (APP) appPost({ t: "death", len, kills: k, best });
     $("oLen").textContent = len; $("oKills").textContent = k; $("oBest").textContent = best; $("oBest").classList.toggle("new", isBest);
-    $("overTitle").textContent = "Run over";
     const secs = (performance.now() - run.t0) / 1000;
     $("runline").textContent = `${run.rankNow ? `Rank #${run.rankNow} of ${run.total} · ` : ""}${secs >= 60 ? `${Math.floor(secs / 60)} min ${Math.round(secs % 60)} s` : `${Math.round(secs)} s`}`;
-    career.runs = (career.runs || 0) + 1; career.kills = (career.kills || 0) + k;
-    career.best = Math.max(career.best || 0, len); career.seconds = (career.seconds || 0) + secs;
-    if (run.rankBest) career.rankBest = Math.min(career.rankBest || 1e9, run.rankBest);
-    store.set("exil.career", JSON.stringify(career)); renderCareer();
-    showOver(killer !== 255 ? `Cut off by <b>${esc(nameOf(killer))}</b>` : "You hit the edge of the world");
+    const cause = lastDeath ? lastDeath.cause : killer === 255 ? 2 : 0;
+    const killerName = killer !== 255 ? nameOf(killer) : cause === 4 ? "Admin" : "The edge";
+    const killerSkin = killer !== 255 ? (skin[killer] || 0) : 0;
+    const killerTier = killer !== 255 ? (tier[killer] || 0) : 0;
+    const killerMass = killer !== 255 ? (mass[killer] || 0) : 0;
+    Career.endRun({ mode: "online", length: len, rank: run.rankNow, players: run.total, durationMs: secs * 1000,
+      deathCause: ["CUT", "HEAD_ON", "EDGE", "RISK", "ADMIN"][cause] || "CUT", killerName, killerSkin, killerTier, killerMass });
+    deathSlowUntil = performance.now() + Career.fxSlowMo();
+    showOver("");
     if (localShot && performance.now() - localShot.t < 1500) deathShot.img = localShot.img; // already taken: no new copy
     lastRun = { name: playerName(), mode: "Online", daily: "", length: len, peak: Math.max(run.peak, len), best, kills: k, rankNow: run.rankNow, rankBest: run.rankBest,
-      total: run.total, killer: killer !== 255 ? nameOf(killer) : "The edge of the world", seconds: secs, colour: SKINS[skinSel][0],
+      total: run.total, killer: killerName, seconds: secs, colour: SKINS[skinSel][0],
       // for checking deaths: "Server's crash" means this screen never showed your head touching anything
       picture: localShot && performance.now() - localShot.t < 1500 ? "Your screen" : deathPose ? "Server's crash" : "After the crash",
       net: `Ping ${Math.round(rttMs)} ms · ahead ${Math.round(aheadNow * 1000 / 60)} ms` };
     grabPending = !(localShot && performance.now() - localShot.t < 1500); // else the next frame drawn is copied
   }
   $("play").onclick = () => start(); $("again").onclick = () => start();
+  $("revenge").onclick = () => start();
   $("toStart").onclick = toMenu;
   $("share").onclick = shareRun;
   $("sheet").onclick = () => { if (lastRun) downloadDeathSheet(lastRun); };
@@ -1034,8 +1044,8 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     sc.setTransform(LS, 0, 0, LS, 0, 0); sc.clearRect(0, 0, SLOT_W, SLOT_H);
     sc.textAlign = "center"; sc.textBaseline = "alphabetic";
     sc.shadowColor = "rgba(0,0,0,.6)"; sc.shadowBlur = 2.5; sc.shadowOffsetY = 0.5;
-    sc.font = `600 12px ${FONT}`; sc.fillStyle = s === champId ? "#ffd166" : "rgba(255,255,255,.92)";
     const name = (s === champId ? "★ " : "") + (human[s] ? (s === me ? playerName() : nameOf(s)) : nameOf(s));
+    sc.font = `600 12px ${FONT}`; sc.fillStyle = s === champId ? "#ffd166" : Career.isRevenge(name, skin[s]) ? "#ff7a7a" : "rgba(255,255,255,.92)";
     if (human[s]) {
       sc.fillText(name, SLOT_W / 2, SLOT_H - 6);
     } else {
@@ -1137,10 +1147,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     $("rank").textContent = board.rank || "–";
     $("total").textContent = board.alive;
     $("kills").textContent = kills[me];
-    const t = mass[me] >= 15000 ? 4 : mass[me] >= 5000 ? 3 : mass[me] >= 1000 ? 2 : mass[me] >= 200 ? 1 : 0;
-    if (run.tier >= 0 && t > run.tier) { sfx.tier(); toast(`LV ${t + 1} · ${TIERS[t]}`); }
-    run.tier = t;
-    $("tier").textContent = `LV ${t + 1} · ${TIERS[t]}`;
+    Career.renderHud();
   }
 
   /* ---------------- per-frame: interpolate, cull, fill the GPU block ---------------- */
@@ -1242,7 +1249,13 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     for (let s = 0; s < NS; s++) {
       const h = hist[s];
       shown[s] = alive[s] && h.length ? 1 : 0;
-      if (!shown[s]) { seenR[s] = 0; offX[s] = offY[s] = 0; wasEx[s] = 0; fT[s] = -1; haSok[s] = 0; continue; }
+      if (!shown[s]) {
+        // Your own slot can be missing from a snapshot (the server may drop you at the
+        // same moment you die). Your live head is still the local prediction, so keep
+        // hx/hy/ha on it: localHit and the self read must not see a skipped 0,0 slot.
+        if (s === me && pred.on) { hx[s] = pred.x; hy[s] = pred.y; ha[s] = pred.a; }
+        seenR[s] = 0; offX[s] = offY[s] = 0; wasEx[s] = 0; fT[s] = -1; haSok[s] = 0; continue;
+      }
       const L = h[h.length - 1];
       let x, y, ex = 0, tau = rt, evx = 0, evy = 0, predicted = false; // tau: the moment drawn; ev: its velocity there (per step)
       const ahead = s === me ? 0 : aheadNow;
@@ -1302,6 +1315,19 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     }
   }
   const TXY = (s, j) => { const i = (s * RING + ((pcOf[s] - 1 - j) >>> 0 & RMASK)) * 2; return [trail[i] * 0.5, trail[i + 1] * 0.5]; };
+  Career.setDanger(() => {
+    if (me < 0 || !alive[me]) return false;
+    const d = (Career.config && Career.config.danger) || {};
+    const ratio = +d.massRatio || 0.4, headD = +d.head || 320, bodyD = +d.body || 220;
+    const pm = mass[me], px = hx[me], py = hy[me];
+    for (let s = 0; s < NS; s++) {
+      if (s === me || !alive[s] || mass[s] < pm * ratio) continue;
+      if ((hx[s] - px) ** 2 + (hy[s] - py) ** 2 < headD * headD) return true;
+      const n = segN[s], r2 = bodyD * bodyD;
+      for (let j = 0; j < n; j++) { const [x, y] = TXY(s, j); if ((x - px) ** 2 + (y - py) ** 2 < r2) return true; }
+    }
+    return false;
+  });
   function renderPrep(cx, cy, hw, hh, px) { // port of the offline renderPrep (sim.c)
     let nvis = 0, maxK = 0;
     for (let o = 0; o <= NS; o++) {
@@ -1380,6 +1406,8 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     const playing = state === "play";
     if (!playing && now - last < 30) return; // menu / game over: ~30 fps is plenty
     const dt = Math.min((now - last) / 1000, 0.25); last = now;
+    if (playing && now < hitStopUntil) return; // hit-stop: hold the last drawn frame
+    const sdt = state === "dead" && now < deathSlowUntil ? dt * 0.35 : dt;
     if (playing) {
       // Keys steer relative to where your snake is heading NOW (the prediction): aim a little to
       // that side (it turns at its own top speed) or straight ahead. An aim that ran on by
@@ -1406,9 +1434,9 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
         const l = hist[me][hist[me].length - 1];
         predStart(l.x, l.y, l.a, l.t);
       }
-      predApply(dt); predStep();
+      predApply(sdt); predStep();
     }
-    lastRt = rt; interp(rt, dt);
+    lastRt = rt; interp(rt, sdt);
     if (playing && me >= 0 && alive[me]) {
       if (lastMassOn >= 0 && mass[me] > lastMassOn + 0.01) sfx.eat(Math.min(1, (mass[me] - lastMassOn) / 5));
       lastMassOn = mass[me];
@@ -1421,7 +1449,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     if (playing && me >= 0 && shown[me]) { tx = hx[me]; ty = hy[me]; tH = 560 + (radius(mass[me]) - 12) * 18; }
     else if (state === "dead") tH = camH * (1 + 0.12 * dt);
     else if (shown[spectate]) { tx = hx[spectate]; ty = hy[spectate]; tH = 900; }
-    const kp = 1 - Math.exp(-dt * (playing ? 14 : 2.5)), kz = 1 - Math.exp(-dt * 2);
+    const kp = 1 - Math.exp(-sdt * (playing ? 14 : 2.5)), kz = 1 - Math.exp(-sdt * 2);
     if (Math.hypot(tx - camX, ty - camY) > 3000) { camX = tx; camY = ty; } // first frame / respawn: jump
     camX += (tx - camX) * kp; camY += (ty - camY) * kp; camH += (tH - camH) * kz;
     const hh = camH, hw = camH * vw / vh, px = hh * 2 / vh;
@@ -1467,14 +1495,14 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   const markSnd = () => { if (!sndEl) return; const on = store.get("exil.sound") !== "off"; for (const b of sndEl.querySelectorAll("button")) b.setAttribute("aria-pressed", String((b.dataset.s === "on") === on)); };
   if (sndEl) for (const b of sndEl.querySelectorAll("button")) b.onclick = () => { const on = b.dataset.s === "on"; store.set("exil.sound", on ? "on" : "off"); sfx.setEnabled(on); markSnd(); if (on) sfx.click(); };
   markSnd();
-  renderCareer();
+  Career.renderMenu();
   if (!APP && !store.get("exil.seen") && params.get("tut") !== "0") $("tut").classList.remove("hidden");
   $("tutOk").onclick = () => { store.set("exil.seen", "1"); closeTut(); sfx.click(); };
   resize();
   connect();
   window.__exil = { renderer: () => R.name, get device() { return R.device; }, state: () => ({ connected, me, state, foodHigh, alive: [...alive].reduce((a, b) => a + b, 0) }),
-                      dbg: () => ({ me, hx, hy, ha, shown, trail, hdrF, hdrU, frameOut, pcOf, segN, mass, RING, interpT, estTick, hist, ahead: aheadNow, touching, board, mini: miniList, WR, newest: Math.max(...hist.map((h) => h.length ? h[h.length - 1].t : 0)), rt: lastRt }), // drawn state, for tests
-                      head: () => (me >= 0 ? { x: hx[me], y: hy[me], a: ha[me], pred: pred.on, err: pred.err } : null) };
+                      dbg: () => ({ me, hx, hy, ha, shown, trail, hdrF, hdrU, frameOut, pcOf, segN, mass, human, RING, interpT, estTick, hist, ahead: aheadNow, touching, board, mini: miniList, WR, newest: Math.max(...hist.map((h) => h.length ? h[h.length - 1].t : 0)), rt: lastRt }), // drawn state, for tests
+                      head: () => (me >= 0 && (shown[me] || pred.on) ? { x: hx[me], y: hy[me], a: ha[me], pred: pred.on, err: pred.err } : null) };
   if (APP) window.exilApp = { again: () => start(), home: () => toMenu(),
     setName: (n) => { nameEl.value = String(n || "").slice(0, 16); },
     setSkin: (i) => pickSkin(Math.max(0, Math.min(127, parseInt(i, 10) || 0))),

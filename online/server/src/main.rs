@@ -18,15 +18,21 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::sync::{mpsc as smpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use axum::extract::rejection::JsonRejection;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{ConnectInfo, State};
-use axum::http::{header, HeaderMap, StatusCode};
+use axum::extract::{ConnectInfo, DefaultBodyLimit, Json, Request, State};
+use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::serve::ListenerExt;
 use axum::Router;
 use futures_util::{SinkExt, StreamExt};
+use serde_json::json;
 use tokio::sync::mpsc;
+
+mod career;
+use career::{Career, CareerError, LoadReq, RunReq};
 
 #[cfg(target_endian = "big")]
 compile_error!("the trail is sent as raw little-endian bytes");
@@ -36,6 +42,12 @@ compile_error!("the trail is sent as raw little-endian bytes");
 #[repr(C)]
 #[derive(Clone, Copy)]
 struct Pub { hx: f32, hy: f32, ang: f32, mass: f32, r: f32, spacing: f32, pc: u32, n: u32, alive: u32, skin: u32, tier: u32, boost: u32, kills: u32, human: u32, tang: f32 } // = sim-server.c Pub
+
+/// One kill that involves a human, as `sim-server.c` writes it.
+/// Field order is the C struct's; every field is an int32.
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct KillEv { killer: i32, victim: i32, cause: i32, victim_tier: i32, victim_mass: i32, killer_tier: i32, killer_mass: i32, hit_x: i32, hit_y: i32 }
 
 extern "C" {
     fn sim_init(seed: u32, bots: i32);
@@ -50,7 +62,7 @@ extern "C" {
     fn sim_set_menu_focus(on: i32, x: f32, y: f32, r: f32);
     fn sim_step();
     fn sim_tick() -> u32;
-    fn sim_kill_events() -> *const u32;
+    fn sim_kill_events() -> *const KillEv;
     fn sim_kill_count() -> i32;
     fn sim_kill_clear();
     fn sim_pub() -> *const Pub;
@@ -134,7 +146,10 @@ impl Sim {
                     6 MINI  u16 k, k x (u8 slot, u8 x, u8 y (0..255 across the world), u8 skin (0..127), u8 size)
                     7 FULL  (server full)
                     8 PONG  u8 id
-                    9 CHAT  u8 slot (255: someone on the start page), u8 len, name, u16 len, text (to everyone) */
+                    9 CHAT  u8 slot (255: someone on the start page), u8 len, name, u16 len, text (to everyone)
+                   10 KILL  u8 killer (255 = world edge), u8 victim, u8 cause (0 CUT, 1 HEAD_ON, 2 EDGE,
+                          3 RISK, 4 ADMIN), u8 victimTier, u8 killerTier, u32 victimMass, u32 killerMass,
+                          i16 hitX, i16 hitY (18 bytes; the first 3 are the old feed message) */
 
 /// Steps between snapshots: SNAP_EVERY (1-4), default 1 = every step (60 a second). Every 2nd
 /// step was measured: 30 players 7.8 KB/s each and ~90 us/step of network work; every step
@@ -528,7 +543,24 @@ fn snapshot(sim: &Sim, food: &FoodIndex, snakes: &[SnakeOut], live: &[u8], spect
         // point count, which sends its whole body again
         for &s in live {
             let (s, p) = (s as usize, &snakes[s as usize]);
-            if s as i32 != me && ((p.hx - cx).abs() > hw + p.reach || (p.hy - cy).abs() > hh + p.reach) { c.sent_pc[s] = 0; continue; }
+            if s as i32 != me && ((p.hx - cx).abs() > hw + p.reach || (p.hy - cy).abs() > hh + p.reach) {
+                c.sent_pc[s] = 0; // it no longer has the body: coming back sends it whole again
+                if p.flags & 2 == 0 { continue; } // bots: interest management, as before
+                // Every connected player is carried by every other player's snapshot, at any
+                // distance, as a head only (never the off-screen body). Two players who have
+                // not met yet could otherwise not see each other at all: the picture is built
+                // only from entries near the camera, so a page had no record of the other
+                // player's snake until it was already on screen.
+                let (_, _, sm) = c.sent_head[s];
+                let aim = c.aims && if c.aims16 { p.aim != c.sent_aim[s] } else { (p.aim.0 >> 8, p.aim.1 >> 8) != (c.sent_aim[s].0 >> 8, c.sent_aim[s].1 >> 8) };
+                o.u8(s as u8); o.u8(p.flags | 8 | if p.m4 != sm { 16 } else { 0 } | if aim { 32 } else { 0 });
+                o.i16(p.qx); o.i16(p.qy);
+                if p.m4 != sm { o.u16(p.m4); }
+                if aim { put_aim(&mut o, p.aim, c.aims16); c.sent_aim[s] = p.aim; }
+                c.sent_head[s] = (p.qx, p.qy, p.m4);
+                n += 1;
+                continue;
+            }
             let prev = c.sent_pc[s];
             // the whole body if it has nothing, fell behind (or respawned), or the body grew past the oldest point it has
             if prev == 0 || p.pc.wrapping_sub(prev) > p.n + 2 || p.pc.wrapping_sub(c.sent_from[s]) < p.n + 2 {
@@ -598,11 +630,24 @@ impl Game {
         let t0 = Instant::now();
         unsafe { sim_step() };
         let t1 = Instant::now();
-        // kills that involve a human: a small feed line for everyone (names are already known)
+        // kills that involve a human: the feed, the banner and the career's kill XP
         let nk = unsafe { sim_kill_count() };
         if nk > 0 {
             let ev = unsafe { std::slice::from_raw_parts(sim_kill_events(), nk as usize) };
-            for &e in ev { self.broadcast(vec![10, (e & 255) as u8, ((e >> 8) & 255) as u8]); }
+            for e in ev {
+                let mut m = Vec::with_capacity(18);
+                m.push(10);
+                m.push(if e.killer < 0 { 255 } else { e.killer as u8 });
+                m.push(e.victim as u8);
+                m.push(e.cause as u8);
+                m.push(e.victim_tier as u8);
+                m.push(e.killer_tier as u8);
+                m.extend_from_slice(&(e.victim_mass.max(0) as u32).to_le_bytes());
+                m.extend_from_slice(&(e.killer_mass.max(0) as u32).to_le_bytes());
+                m.extend_from_slice(&(e.hit_x.clamp(i16::MIN as i32, i16::MAX as i32) as i16).to_le_bytes());
+                m.extend_from_slice(&(e.hit_y.clamp(i16::MIN as i32, i16::MAX as i32) as i16).to_le_bytes());
+                self.broadcast(m);
+            }
             unsafe { sim_kill_clear() };
         }
         self.food_events();
@@ -803,7 +848,76 @@ fn game_thread(rx: smpsc::Receiver<Ev>, stats: Arc<Stats>, bots: i32) {
 
 /* ---------------- HTTP + WebSocket ---------------- */
 
-struct App { ev: Mutex<smpsc::Sender<Ev>>, next_id: AtomicU64, per_ip: Mutex<HashMap<IpAddr, u32>>, max_per_ip: u32, web_root: String, stats: Arc<Stats> }
+struct App { ev: Mutex<smpsc::Sender<Ev>>, next_id: AtomicU64, per_ip: Mutex<HashMap<IpAddr, u32>>, max_per_ip: u32, web_root: String, stats: Arc<Stats>, career: Arc<Career> }
+
+/// The real client address behind the reverse proxy (Caddy/nginx).
+fn client_ip(headers: &HeaderMap, peer: IpAddr) -> IpAddr {
+    headers.get("x-forwarded-for")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split(',').next())
+        .and_then(|v| v.trim().parse().ok())
+        .unwrap_or(peer)
+}
+
+async fn career_load(
+    State(app): State<Arc<App>>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    body: Result<Json<LoadReq>, JsonRejection>,
+) -> Response {
+    let Json(req) = match body {
+        Ok(v) => v,
+        Err(_) => return career_error(CareerError { status: StatusCode::BAD_REQUEST, message: "invalid JSON".into() }),
+    };
+    match app.career.load(client_ip(&headers, addr.ip()), req) {
+        Ok(c) => Json(c).into_response(),
+        Err(e) => career_error(e),
+    }
+}
+
+async fn career_run(
+    State(app): State<Arc<App>>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    body: Result<Json<RunReq>, JsonRejection>,
+) -> Response {
+    let Json(req) = match body {
+        Ok(v) => v,
+        Err(_) => return career_error(CareerError { status: StatusCode::BAD_REQUEST, message: "invalid JSON".into() }),
+    };
+    match app.career.run(client_ip(&headers, addr.ip()), req) {
+        Ok(r) => Json(r).into_response(),
+        Err(e) => career_error(e),
+    }
+}
+
+fn career_error(e: CareerError) -> Response {
+    (e.status, Json(json!({ "error": e.message }))).into_response()
+}
+
+async fn career_options() -> Response {
+    (
+        StatusCode::NO_CONTENT,
+        [
+            (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*"),
+            (header::ACCESS_CONTROL_ALLOW_METHODS, "POST, OPTIONS"),
+            (header::ACCESS_CONTROL_ALLOW_HEADERS, "content-type"),
+            (header::ACCESS_CONTROL_MAX_AGE, "86400"),
+        ],
+    )
+        .into_response()
+}
+
+/// The career API is called from the page on `file://` (iOS offline) and from
+/// another origin (GitHub Pages), so every answer needs the wildcard header.
+async fn cors(req: Request, next: Next) -> Response {
+    let mut res = next.run(req).await;
+    res.headers_mut().insert(
+        header::ACCESS_CONTROL_ALLOW_ORIGIN,
+        HeaderValue::from_static("*"),
+    );
+    res
+}
 
 async fn page(app: &App, file: &str) -> Response {
     match tokio::fs::read(format!("{}/{}", app.web_root, file)).await {
@@ -875,9 +989,18 @@ async fn main() {
     let stats = Arc::new(Stats::default());
     let (etx, erx) = smpsc::channel();
     { let s = stats.clone(); std::thread::Builder::new().name("game".into()).spawn(move || game_thread(erx, s, bots)).unwrap(); }
+    let db_path = std::env::var("EXIL_CAREER_DB").unwrap_or_else(|_| "/var/lib/exil-io/careers.db".into());
+    let career = Arc::new(Career::new(&db_path).unwrap_or_else(|e| {
+        eprintln!("career database {db_path}: {e}");
+        std::process::exit(1);
+    }));
     let app = Arc::new(App { ev: Mutex::new(etx), next_id: AtomicU64::new(1), per_ip: Mutex::new(HashMap::new()),
-                             max_per_ip: std::env::var("MAX_PER_IP").ok().and_then(|v| v.parse().ok()).unwrap_or(8), web_root, stats });
+                             max_per_ip: std::env::var("MAX_PER_IP").ok().and_then(|v| v.parse().ok()).unwrap_or(8), web_root, stats, career });
     let router = Router::new()
+        .route("/api/career/load", post(career_load).options(career_options)
+            .layer(DefaultBodyLimit::max(16 * 1024)).layer(middleware::from_fn(cors)))
+        .route("/api/career/run", post(career_run).options(career_options)
+            .layer(DefaultBodyLimit::max(16 * 1024)).layer(middleware::from_fn(cors)))
         .route("/", get(|State(a): State<Arc<App>>| async move { page(&a, "index.html").await }))
         .route("/index.html", get(|State(a): State<Arc<App>>| async move { page(&a, "index.html").await }))
         .route("/offline.html", get(|State(a): State<Arc<App>>| async move { page(&a, "offline.html").await }))

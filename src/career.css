@@ -1,0 +1,166 @@
+/* Shared career UI: menu card, in-game bar, banner/feed, death card, level-up,
+   kill effects and the Feedback settings. The same file is inlined in both pages. */
+#careerMenu { margin: 2px 0 0; }
+.careerCard { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border: 1px solid rgba(255,255,255,.12);
+  border-radius: 16px; background: linear-gradient(135deg, rgba(255,61,129,.12), rgba(255,138,61,.06) 54%, rgba(255,255,255,.03)); }
+.ccRing { --pct: 0; flex: 0 0 auto; width: 66px; height: 66px; border-radius: 50%;
+  background: conic-gradient(#ffd166 calc(var(--pct) * 1%), rgba(255,255,255,.12) 0);
+  padding: 4px; box-shadow: 0 0 0 1px rgba(255,255,255,.07) inset; }
+.ccRingIn { width: 100%; height: 100%; border-radius: 50%; background: #120a1a; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 0; }
+.ccRingIn b { font: 800 22px/1 'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif; color: #fff; letter-spacing: -.03em; }
+.ccRingIn span { font: 700 8px/1.2 Inter, system-ui, sans-serif; color: #ffd166; letter-spacing: .08em; text-transform: uppercase; margin-top: 3px; }
+.ccMain { flex: 1 1 auto; min-width: 0; }
+.ccTop { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.ccLv { font: 800 14px/1.25 Inter, system-ui, sans-serif; color: #fff; white-space: nowrap; }
+.ccXp { font: 600 10.5px/1.2 Inter, system-ui, sans-serif; color: var(--dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ccBar { height: 6px; border-radius: 999px; background: rgba(255,255,255,.1); overflow: hidden; margin: 7px 0 5px; }
+.ccBar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg,#ff8a3d,#ffd166); box-shadow: 0 0 10px rgba(255,209,102,.45); transition: width .35s ease; }
+.ccSub { font: 600 10.5px/1.3 Inter, system-ui, sans-serif; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ccStats { font: 600 10px/1.35 Inter, system-ui, sans-serif; color: rgba(255,255,255,.46); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 430px) {
+  .careerCard { gap: 10px; padding: 10px 11px; }
+  .ccRing { width: 54px; height: 54px; padding: 3px; }
+  .ccRingIn b { font-size: 18px; }
+  .ccRingIn span { font-size: 7px; }
+  .ccLv { font-size: 13px; } .ccXp { font-size: 9.5px; } .ccSub, .ccStats { font-size: 9.5px; }
+}
+
+/* in-game: 3 px XP bar at the top of the bottom-left card, level above Length */
+#careerHud { margin: -1px 0 8px; }
+/* the stats card grew by the level line: lift the online chat controls clear of it */
+body.playing #chatBar { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 134px); }
+body.playing #chat { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 180px); }
+.chTop { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.chTop b { font: 800 10px/1.2 Inter, system-ui, sans-serif; letter-spacing: .06em; color: #ffd166; white-space: nowrap; }
+.chTop span { font: 700 9.5px/1.2 Inter, system-ui, sans-serif; color: #7df2b0; white-space: nowrap; }
+.chBar { height: 3px; border-radius: 999px; background: rgba(255,255,255,.13); overflow: hidden; margin-top: 5px; }
+.chBar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg,#ff3d81,#ffd166); transition: width .35s ease; }
+#stats .label { margin-top: 1px; }
+body:not(.playing) #careerHud { display: none; }
+
+/* kill banner, top centre; the existing feed moves below it */
+.careerBanner { position: fixed; left: 50%; top: max(12px, env(safe-area-inset-top)); transform: translate(-50%, -10px);
+  z-index: 12; display: flex; align-items: center; gap: 10px; width: min(360px, 92vw); padding: 9px 13px;
+  border-radius: 14px; border: 1px solid var(--fxAccent, rgba(255,209,102,.55)); background: rgba(16,10,24,.92);
+  box-shadow: 0 14px 44px rgba(0,0,0,.45), 0 0 30px rgba(255,138,61,.18); opacity: 0; visibility: hidden;
+  pointer-events: none; transition: opacity .16s ease, transform .16s ease, visibility .16s; backdrop-filter: blur(8px); }
+.careerBanner.show { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+.careerBanner.revenge { border-color: rgba(255,159,28,.8); box-shadow: 0 14px 44px rgba(0,0,0,.45), 0 0 34px rgba(255,159,28,.28); }
+.cbIcon { flex: 0 0 auto; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 10px;
+  background: linear-gradient(145deg,var(--fxAccent,#ff3d81),#ff8a3d); color: #210714; font: 900 17px/1 Inter, system-ui, sans-serif; }
+.careerBanner.revenge .cbIcon { background: linear-gradient(145deg,#ffd166,#ff7a18); }
+.cbText { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.cbText b { font: 800 13px/1.2 Inter, system-ui, sans-serif; color: #fff; letter-spacing: .05em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cbText span { font: 600 10px/1.3 Inter, system-ui, sans-serif; color: #ffd166; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.app .careerBanner { top: calc(env(safe-area-inset-top) + 62px); }
+body:not(.app) #feed, body:not(.app) .feed { top: calc(max(14px, env(safe-area-inset-top)) + 62px); }
+body.app #feed, body.app .feed { top: calc(env(safe-area-inset-top) + 112px); width: min(400px, 88vw); }
+#feed .careerFe { display: flex; justify-content: center; gap: 8px; align-items: baseline; }
+#feed .careerFe b { font-weight: 800; font-size: 11px; color: #ffd166; font-variant-numeric: tabular-nums; }
+#feed .careerFe.good { border-color: rgba(255,209,102,.3); }
+#feed .careerFe.bad { border-color: rgba(255,84,112,.35); color: #ffd2da; }
+#feed .careerFe.other { opacity: .82; }
+@media (max-width: 640px) {
+  body #board { top: calc(max(12px, env(safe-area-inset-top)) + 96px) !important; }
+  body.app #board { top: calc(env(safe-area-inset-top) + 96px) !important; }
+  .careerBanner { width: min(360px, 94vw); padding: 8px 11px; }
+  .cbText b { font-size: 12px; }
+  body #feed .fe:nth-child(n+3) { display: none; } /* phones: the two newest lines */
+}
+
+/* death card: XP, level bar, breakdown, Revenge */
+#over .card.over { max-height: calc(100dvh - 28px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+#careerDeath { margin: 12px 0 14px; padding: 12px 13px; border-radius: 14px; border: 1px solid rgba(255,209,102,.22);
+  background: rgba(255,209,102,.055); }
+.cdXp { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.cdXp span { font: 800 9px/1.2 Inter, system-ui, sans-serif; letter-spacing: .18em; color: var(--dim); }
+.cdXp b { font: 800 22px/1 'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif; color: #ffd166; }
+.cdBar { height: 4px; border-radius: 999px; background: rgba(255,255,255,.12); overflow: hidden; margin: 9px 0 6px; }
+.cdBar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg,#ff3d81,#ffd166); transition: width .4s ease; }
+.cdLevel { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font: 600 10.5px/1.3 Inter, system-ui, sans-serif; color: var(--dim); }
+.cdLevel b { color: #fff; font-weight: 800; }
+.cdBreak { margin-top: 7px; font: 600 9.5px/1.45 Inter, system-ui, sans-serif; color: rgba(255,255,255,.52); }
+.cdPending { margin-top: 7px; font: 600 9.5px/1.4 Inter, system-ui, sans-serif; color: #8bd8ff; }
+#revenge.play { margin-top: 2px; }
+#revenge[hidden] { display: none; }
+#again.overSecondary { width: 100%; min-height: 42px; border-radius: 12px; border: 1px solid var(--line-2, rgba(255,255,255,.18));
+  background: rgba(255,255,255,.06); color: var(--text); font: 700 12px/1 Inter, system-ui, sans-serif; cursor: pointer; }
+body.app #over .card.over { padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
+
+/* level-up: full centre reveal, or the quiet top bar while a snake is near */
+.careerLevelUp { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; pointer-events: none;
+  opacity: 0; visibility: hidden; transition: opacity .18s ease, visibility .18s; }
+.careerLevelUp.show { opacity: 1; visibility: visible; }
+.careerLevelUp.top { place-items: start center; padding-top: calc(env(safe-area-inset-top) + 70px); }
+.careerLevelUp.show.center .lu, .careerLevelUp.show.top .lu { animation: luPop .5s cubic-bezier(.2,1.4,.35,1) both; }
+.lu { display: flex; align-items: center; gap: 14px; padding: 14px 20px 14px 14px; border-radius: 20px;
+  border: 1px solid rgba(255,209,102,.5); background: rgba(14,9,22,.94); box-shadow: 0 24px 80px rgba(0,0,0,.55), 0 0 50px rgba(255,138,61,.2);
+  backdrop-filter: blur(9px); }
+.luRing { width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; flex: 0 0 auto;
+  background: conic-gradient(#ffd166 0 100%); box-shadow: 0 0 0 5px rgba(255,209,102,.13); }
+.luRing b { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: #120a1a;
+  font: 900 23px/1 'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif; color: #fff; }
+.luText { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.luText span { font: 800 9px/1.2 Inter, system-ui, sans-serif; letter-spacing: .2em; color: #ffd166; }
+.luText b { font: 800 17px/1.2 'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif; color: #fff; }
+.luText i { font: 600 10px/1.3 Inter, system-ui, sans-serif; color: var(--dim); font-style: normal; }
+.careerLevelUp.top .lu { padding: 9px 14px 9px 9px; border-radius: 14px; }
+.careerLevelUp.top .luRing { width: 38px; height: 38px; box-shadow: 0 0 0 3px rgba(255,209,102,.12); }
+.careerLevelUp.top .luRing b { width: 30px; height: 30px; font-size: 16px; }
+.careerLevelUp.top .luText b { font-size: 13px; }
+.careerLevelUp.top .luText span { font-size: 8px; }
+.careerLevelUp.calm .lu { animation: none !important; }
+@keyframes luPop { 0% { opacity: 0; transform: translateY(8px) scale(.94); } 60% { opacity: 1; transform: translateY(-2px) scale(1.02); } 100% { opacity: 1; transform: none; } }
+
+/* kill feel: flash, shockwave, pellets, camera punch, shake, death vignette */
+.careerFlash { position: fixed; inset: 0; z-index: 36; pointer-events: none; opacity: 0; background: var(--fxColor, #ffd166); mix-blend-mode: screen; }
+.careerFlash.on { animation: fxFlash .18s ease-out both; }
+@keyframes fxFlash { 0% { opacity: .42; } 100% { opacity: 0; } }
+.careerFx { position: fixed; inset: 0; z-index: 34; pointer-events: none; overflow: hidden; }
+.careerFx .shock { position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%;
+  border: 2px solid var(--fxColor, #ffd166); box-shadow: 0 0 22px var(--fxColor, #ffd166); animation: fxShock .58s ease-out both; }
+@keyframes fxShock { 0% { opacity: .95; transform: scale(.35); } 100% { opacity: 0; transform: scale(9); } }
+.careerFx .pellet { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; border-radius: 50%; background: var(--fxColor, #ffd166);
+  box-shadow: 0 0 8px var(--fxColor, #ffd166); animation: fxPellet .62s cubic-bezier(.15,.7,.3,1) both; }
+@keyframes fxPellet { 0% { opacity: 1; transform: translate(0,0) scale(1); } 100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(.2); } }
+body.careerShake #gl { animation: fxShake .26s cubic-bezier(.36,.07,.19,.97) both; }
+@keyframes fxShake { 0%, 100% { transform: translate(0,0) scale(1); } 16% { transform: translate(-5px,3px) scale(1.012); } 33% { transform: translate(6px,-3px) scale(1.016); } 50% { transform: translate(-4px,-2px) scale(1.008); } 66% { transform: translate(3px,3px) scale(1.012); } 83% { transform: translate(-2px,1px) scale(1.004); } }
+.careerVignette { position: fixed; inset: 0; z-index: 33; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, transparent 38%, rgba(120,0,28,.55) 100%); transition: opacity .2s; }
+.careerVignette.on { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .careerLevelUp.show .lu, .careerFlash.on, .careerFx .shock, .careerFx .pellet, body.careerShake #gl, .ccBar i, .chBar i, .cdBar i { animation: none !important; transition: none !important; }
+  .careerFlash.on { opacity: 0 !important; }
+}
+
+/* Settings: career code and Feedback */
+#careerSettings, #feedback { display: grid; gap: 8px; padding-top: 10px; margin-top: 2px; border-top: 1px solid var(--line); }
+.csTitle { font: 800 9.5px/1.2 Inter, system-ui, sans-serif; letter-spacing: .16em; color: var(--dim); margin-top: 2px; }
+.csRow { display: flex; gap: 7px; align-items: stretch; }
+.csCode { flex: 1 1 auto; min-width: 0; min-height: 38px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line);
+  background: rgba(0,0,0,.3); color: var(--text); font: 500 11px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; text-overflow: ellipsis; }
+.csBtn { flex: 0 0 auto; min-height: 38px; padding: 0 13px; border-radius: 10px; border: 1px solid rgba(255,209,102,.35);
+  background: rgba(255,209,102,.1); color: #ffd166; font: 800 10px/1 Inter, system-ui, sans-serif; letter-spacing: .06em; cursor: pointer; }
+.csBtn:hover { background: rgba(255,209,102,.16); }
+.csHint { font: 500 9.5px/1.45 Inter, system-ui, sans-serif; color: var(--dim); }
+.csMsg { min-height: 1.2em; margin: 1px 0 0; font: 600 10px/1.3 Inter, system-ui, sans-serif; color: #7df2b0; }
+.csMsg.bad { color: #ff9aa9; }
+.fbMaster { display: flex; align-items: flex-start; gap: 8px; padding: 9px 10px; border-radius: 10px; border: 1px solid rgba(255,255,255,.12);
+  background: rgba(255,255,255,.04); font: 600 12px/1.3 Inter, system-ui, sans-serif; color: var(--text); cursor: pointer; }
+.fbMaster input { margin-top: 2px; accent-color: #ff3d81; }
+.fbMaster small { display: block; color: var(--dim); font: 500 9.5px/1.35 Inter, system-ui, sans-serif; margin-top: 2px; }
+.fbGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
+.fbToggle { display: flex; align-items: center; gap: 7px; min-height: 31px; font: 600 11px/1.25 Inter, system-ui, sans-serif; color: var(--text); cursor: pointer; }
+.fbToggle input { accent-color: #ff3d81; }
+.fbToggle input:disabled + * { opacity: .45; }
+.fbVol { display: grid; gap: 3px; font: 600 10.5px/1.3 Inter, system-ui, sans-serif; color: var(--text); }
+.fbVol b { color: var(--dim); font-weight: 700; }
+.fbVol input { width: 100%; accent-color: #ffd166; }
+@media (max-width: 390px) { .fbGrid { grid-template-columns: 1fr; } }
+body.careerSettingsOnly #menu .card { max-width: 560px; }
+body.careerSettingsOnly #menu .tag, body.careerSettingsOnly #menu #name, body.careerSettingsOnly #menu #skins,
+body.careerSettingsOnly #menu #play, body.careerSettingsOnly #menu #daily, body.careerSettingsOnly #menu .mode,
+body.careerSettingsOnly #menu .keys { display: none !important; }
+body.careerSettingsOnly #menu .card { max-height: calc(100dvh - 28px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto; }
+body.careerSettingsOnly #adv { display: grid !important; }

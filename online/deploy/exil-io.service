@@ -7,7 +7,10 @@ After=network-online.target
 [Service]
 User=exil-io
 WorkingDirectory=/srv/apps/exil-io
-Environment=PORT=8010 BIND=127.0.0.1 BOTS=60 WEB_ROOT=/srv/apps/exil-io
+# writable career database (StateDirectory creates /var/lib/exil-io with the service user)
+StateDirectory=exil-io
+StateDirectoryMode=0750
+Environment=PORT=8010 BIND=127.0.0.1 BOTS=60 WEB_ROOT=/srv/apps/exil-io EXIL_CAREER_DB=/var/lib/exil-io/careers.db
 # admin password: EXIL_ADMIN_HASH=<sha256 hex>. Outside the repository so deployments keep it;
 # the leading "-" keeps the unit valid when the file does not exist (admin is then off).
 EnvironmentFile=-/etc/exil-io/admin.env

@@ -43,6 +43,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   const params = new URLSearchParams(window.exilOffline || location.search);
   if (APP && new URLSearchParams(location.search).get("renderer") === "webgl") params.set("renderer", "webgl");
   const appPost = message => window.webkit?.messageHandlers?.exil?.postMessage(message);
+  const SETTINGS_ONLY = params.get("settings") === "1" || new URLSearchParams(location.search).get("settings") === "1";
   if (APP) { document.body.classList.add("app"); $("toStart").textContent = "Home"; appPost({ t: "ready" }); }
 
   // Sound: procedural, created on the first gesture. The iOS app hands its setting in.
@@ -61,6 +62,12 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   W.setDifficulty(diff);
   W.init((Math.random() * 4294967295) >>> 0, BOTS);
   const WR = W.worldRadius();
+  Career.init({ mode: "offline", sfx });
+  Career.setDanger(() => !!(W.playerDanger && W.playerDanger()));
+  {
+    const d = (Career.config && Career.config.danger) || {};
+    if (W.setDangerParams) W.setDangerParams(+(d.massRatio || 0.4), +(d.head || 320), +(d.body || 220));
+  }
 
   /* ---------------- Zero-copy views into WebAssembly memory ----------------
      Memory never grows (all static), so these stay valid forever. */
@@ -235,7 +242,6 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   // No nickname typed: a random name from the computer snakes' list, picked anew each game
   let autoName = BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)];
   const playerName = () => nameEl.value.trim() || autoName;
-  const career = (() => { try { return JSON.parse(store.get("exil.career") || "{}") || {}; } catch { return {}; } })();
   const dayKey = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
   const daySeed = () => { let h = 2166136261; for (const c of "exil-io-daily" + dayKey()) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0) || 1; };
   let daily = (() => { try { return JSON.parse(store.get("exil.daily") || "{}") || {}; } catch { return {}; } })();
@@ -245,7 +251,8 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   let state = "menu"; // menu | play | dead
 
   // this run's numbers, for the information sheet
-  const run = { t0: 0, peak: 0, rankBest: 0, rankNow: 0, total: 0, tier: -1 }; let lastRun = null, grabPending = false;
+  const run = { t0: 0, peak: 0, rankBest: 0, rankNow: 0, total: 0 }; let lastRun = null, grabPending = false;
+  let hitStopUntil = 0, deathSlowUntil = 0;
   function start(opts) {
     const isDaily = !!(opts && opts.daily);
     releaseInputs(); sfx.click();
@@ -254,11 +261,13 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     if (isDaily) { W.setDifficulty(diff); W.init(daySeed(), BOTS); W.snapshot(); }
     else if (dailyMode) { W.setDifficulty(diff); W.init((Math.random() * 4294967295) >>> 0, BOTS); W.snapshot(); }
     dailyMode = isDaily;
-    Object.assign(run, { t0: performance.now(), peak: 0, rankBest: 0, rankNow: 0, total: 0, tier: -1 });
+    Object.assign(run, { t0: performance.now(), peak: 0, rankBest: 0, rankNow: 0, total: 0 });
+    hitStopUntil = deathSlowUntil = 0;
     lastMass = -1; champId = -1;
     store.set("exil.name", nameEl.value.trim());
     if (!nameEl.value.trim()) autoName = BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)];
     W.spawnPlayer(skinSel); // also moves the camera there and fills food around it
+    Career.startRun(isDaily ? "daily" : "offline");
     state = "play"; document.body.classList.add("playing");
     $("menu").classList.add("hidden"); $("over").classList.add("hidden");
     closeTut();
@@ -273,29 +282,31 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     if (state === "play") W.killPlayer();
     state = "menu"; document.body.classList.remove("playing");
     $("over").classList.add("hidden"); $("menu").classList.remove("hidden");
-    renderDaily(); renderCareer();
+    renderDaily(); Career.renderMenu();
   }
   function onDeath() {
     releaseInputs();
     state = "dead";
-    sfx.death(); sfx.boost(false);
+    sfx.boost(false);
     const len = Math.floor(Math.max(0, lastMass) * 10), k = W.kills(0);
     const isBest = len > best; if (isBest) { best = len; store.set("exil.best", best); }
     $("oLen").textContent = len; $("oKills").textContent = k; $("oBest").textContent = best;
     $("oBest").classList.toggle("new", isBest);
     if (APP) appPost({ t: "death", len, kills: k, best });
     const killer = W.killer();
-    $("overTitle").textContent = "Run over";
-    $("by").innerHTML = killer > 0 ? `Cut off by <b>${names[killer]}</b>` : "You hit the edge of the world";
+    const causeCode = W.playerCause ? W.playerCause() : 2;
+    const deathCause = ["CUT", "HEAD_ON", "EDGE", "RISK", "ADMIN"][causeCode] || "CUT";
+    const killerName = killer > 0 ? names[killer] : "The edge";
+    const killerSkin = killer > 0 ? snap[killer * SN + 4] : 0;
+    const killerTier = killer > 0 ? snap[killer * SN + 5] : 0;
+    const killerMass = killer > 0 ? snap[killer * SN + 3] : 0;
     const secs = (performance.now() - run.t0) / 1000;
     $("runline").textContent = `${run.rankNow ? `Rank #${run.rankNow} of ${run.total} · ` : ""}${secs >= 60 ? `${Math.floor(secs / 60)} min ${Math.round(secs % 60)} s` : `${Math.round(secs)} s`}${dailyMode ? ` · Daily ${dayKey()}` : ""}`;
-    career.runs = (career.runs || 0) + 1; career.kills = (career.kills || 0) + k;
-    career.best = Math.max(career.best || 0, len); career.seconds = (career.seconds || 0) + secs;
-    if (run.rankBest) career.rankBest = Math.min(career.rankBest || 1e9, run.rankBest);
-    store.set("exil.career", JSON.stringify(career)); renderCareer();
+    Career.endRun({ mode: dailyMode ? "daily" : "offline", length: len, rank: run.rankNow, players: run.total, durationMs: secs * 1000, deathCause, killerName, killerSkin, killerTier, killerMass });
+    deathSlowUntil = performance.now() + Career.fxSlowMo();
     if (dailyMode) { daily = { key: dayKey(), best: Math.max(daily.best || 0, len) }; store.set("exil.daily", JSON.stringify(daily)); renderDaily(); }
     lastRun = { name: playerName(), mode: dailyMode ? "Daily" : "Offline", daily: dailyMode ? dayKey() : "", length: len, peak: Math.max(run.peak, len), best, kills: k, rankNow: run.rankNow, rankBest: run.rankBest,
-      total: run.total, killer: killer > 0 ? names[killer] : "The edge of the world", seconds: secs, colour: SKINS[skinSel][0] };
+      total: run.total, killer: killerName, seconds: secs, colour: SKINS[skinSel][0] };
     grabPending = true; // the next frame drawn is copied for the sheet
     setTimeout(() => { if (state === "dead") { $("over").classList.remove("hidden"); document.body.classList.remove("playing"); } }, 900);
   }
@@ -308,6 +319,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     toast(text);
   }
   $("play").onclick = () => start(); $("again").onclick = () => start({ daily: dailyMode });
+  $("revenge").onclick = () => start({ daily: false });
   $("toStart").onclick = toMenu;
   $("daily").onclick = () => start({ daily: true });
   $("share").onclick = shareRun;
@@ -430,10 +442,6 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("on"), 1400);
   }
   function closeTut() { const t = $("tut"); if (t) t.classList.add("hidden"); store.set("exil.seen", "1"); }
-  function renderCareer() {
-    const el = $("career"); if (!el) return;
-    el.textContent = career.runs ? `Best ${(career.best || 0).toLocaleString()} · ${career.runs} run${career.runs === 1 ? "" : "s"} · ${career.kills || 0} kill${(career.kills || 0) === 1 ? "" : "s"}` : "";
-  }
   function renderDaily() {
     const el = $("daily"); if (!el) return;
     el.textContent = daily.best ? `Daily arena · best ${daily.best.toLocaleString()}` : `Daily arena · ${daily.key}`;
@@ -461,11 +469,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     $("rank").textContent = lb[1];
     $("total").textContent = lb[0];
     $("kills").textContent = snap[7];
-    const mass = snap[3];
-    const t = mass >= 15000 ? 4 : mass >= 5000 ? 3 : mass >= 1000 ? 2 : mass >= 200 ? 1 : 0;
-    if (run.tier >= 0 && t > run.tier) { sfx.tier(); toast(`LV ${t + 1} · ${TIERS[t]}`); }
-    run.tier = t;
-    $("tier").textContent = `LV ${t + 1} · ${TIERS[t]}`;
+    Career.renderHud();
   }
 
   /* ---------------- Name + level labels (GPU) ----------------
@@ -483,8 +487,8 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     sc.clearRect(0, 0, SLOT_W, SLOT_H);
     sc.textAlign = "center"; sc.textBaseline = "alphabetic";
     sc.shadowColor = "rgba(0,0,0,.6)"; sc.shadowBlur = 2.5; sc.shadowOffsetY = 0.5;
-    sc.font = `600 12px ${FONT}`; sc.fillStyle = s === champId ? "#ffd166" : "rgba(255,255,255,.92)";
     const name = (s === champId ? "★ " : "") + (s === 0 ? playerName() : names[s]);
+    sc.font = `600 12px ${FONT}`; sc.fillStyle = s === champId ? "#ffd166" : Career.isRevenge(name, snap[s * SN + 4]) ? "#ff7a7a" : "rgba(255,255,255,.92)";
     if (s === 0) { sc.fillText(name, SLOT_W / 2, SLOT_H - 6); }
     else {
       const t = +base.slice(1);
@@ -521,16 +525,20 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
 
     // --- everything but drawing: input, 60 Hz sim, camera, culling, render data, draw counts
     const boosting = !!(mouseBoost || keyBoost || touch.boost(now));
-    W.frame(dt, aim, boosting ? 1 : 0, playing ? 0 : state === "dead" ? 1 : 2, vw, vh, innerWidth, (now / 1000) % 3600);
+    const gdt = (playing && now < hitStopUntil) ? 0 : (state === "dead" && now < deathSlowUntil) ? dt * 0.35 : dt;
+    W.frame(gdt, aim, boosting ? 1 : 0, playing ? 0 : state === "dead" ? 1 : 2, vw, vh, innerWidth, (now / 1000) % 3600);
     if (playing && !snap[0]) onDeath();
     if (playing) {
       const n = W.eventsCount();
       if (n) {
-        const ev = new Int32Array(mem, W.eventsPtr(), n * 2);
+        const ev = new Int32Array(mem, W.eventsPtr(), n * 9);
         for (let i = 0; i < n; i++) {
-          const killer = ev[i * 2], victim = ev[i * 2 + 1];
-          if (killer === 0) { feed(`You cut off ${names[victim]}`); toast("CUT OFF"); sfx.kill(); }
-          else if (victim === 0) feed(`${names[killer]} cut you off`);
+          const o = i * 9;
+          const v = ev[o + 1];
+          const victimColor = v >= 0 && v < NS && SKINS[snap[v * SN + 4]] ? SKINS[snap[v * SN + 4]][0] : "";
+          const info = Career.onKill({ killer: ev[o], victim: v, cause: ev[o + 2], victimTier: ev[o + 3], victimMass: ev[o + 4],
+            killerTier: ev[o + 5], killerMass: ev[o + 6], hitX: ev[o + 7], hitY: ev[o + 8], victimColor, names, me: 0 });
+          if (info && info.hitStop) hitStopUntil = performance.now() + info.hitStop;
         }
         W.eventsClear();
       }
@@ -604,11 +612,11 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   const markDif = () => { for (const b of difEl.querySelectorAll("button")) b.setAttribute("aria-pressed", String(+b.dataset.d === diff)); };
   for (const b of difEl.querySelectorAll("button")) b.onclick = () => { diff = +b.dataset.d; store.set("exil.diff", String(diff)); W.setDifficulty(diff); dailyMode = false; W.init((Math.random() * 4294967295) >>> 0, BOTS); W.snapshot(); markDif(); sfx.click(); toast("Bots: " + b.textContent); };
   markDif();
-  renderCareer(); renderDaily();
+  Career.renderMenu(); renderDaily();
   if (!APP && !store.get("exil.seen") && params.get("tut") !== "0") $("tut").classList.remove("hidden");
   $("tutOk").onclick = () => { store.set("exil.seen", "1"); closeTut(); sfx.click(); };
   W.snapshot(); updateHud();
-  if (APP) start();
+  if (APP && !SETTINGS_ONLY) start();
   window.__exil = { W, snap, names, renderer: () => R.name, get device() { return R.device; } }; // debugging / automated tests
   requestAnimationFrame((t) => { last = t; frame(t); });
 })();

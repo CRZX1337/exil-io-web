@@ -595,9 +595,6 @@ body.app #toStart[hidden] { display: none; }
   .feed .fe.out { opacity: 0; transform: translateY(-6px); }
   .toast { position: fixed; left: 50%; top: 38%; transform: translate(-50%,-50%) scale(.9); z-index: 9; padding: 12px 22px; border-radius: 14px; font: 800 22px/1 'Bricolage Grotesque', system-ui, sans-serif; letter-spacing: .06em; color: #1a0710; background: linear-gradient(90deg,#ffd166,#ff8a3d); box-shadow: 0 18px 50px rgba(255,90,60,.4); opacity: 0; pointer-events: none; transition: opacity .18s, transform .18s; }
   .toast.on { opacity: 1; transform: translate(-50%,-50%) scale(1); }
-  #stats .tier { font: 700 10px/1.2 Inter, system-ui, sans-serif; letter-spacing: .14em; color: #ffd166; margin-top: 5px; text-transform: uppercase; }
-  .career { margin: -8px 0 4px; font: 600 12px/1.4 Inter, system-ui, sans-serif; color: var(--dim); text-align: center; }
-  .career:empty { display: none; }
   .advBtn { width: 100%; min-height: 40px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255,255,255,.05); color: var(--text); font: 600 13px/1 inherit; cursor: pointer; }
   .advBtn:hover { background: rgba(255,255,255,.1); }
   .adv { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
@@ -618,6 +615,172 @@ body.app #toStart[hidden] { display: none; }
   .runline { color: var(--dim); font-size: 13px; margin: 8px 0 14px; font-variant-numeric: tabular-nums; }
   #chatLog .muted { opacity: .55; }
   #chatLog b { cursor: pointer; }
+/* Shared career UI: menu card, in-game bar, banner/feed, death card, level-up,
+   kill effects and the Feedback settings. The same file is inlined in both pages. */
+#careerMenu { margin: 2px 0 0; }
+.careerCard { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border: 1px solid rgba(255,255,255,.12);
+  border-radius: 16px; background: linear-gradient(135deg, rgba(255,61,129,.12), rgba(255,138,61,.06) 54%, rgba(255,255,255,.03)); }
+.ccRing { --pct: 0; flex: 0 0 auto; width: 66px; height: 66px; border-radius: 50%;
+  background: conic-gradient(#ffd166 calc(var(--pct) * 1%), rgba(255,255,255,.12) 0);
+  padding: 4px; box-shadow: 0 0 0 1px rgba(255,255,255,.07) inset; }
+.ccRingIn { width: 100%; height: 100%; border-radius: 50%; background: #120a1a; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 0; }
+.ccRingIn b { font: 800 22px/1 'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif; color: #fff; letter-spacing: -.03em; }
+.ccRingIn span { font: 700 8px/1.2 Inter, system-ui, sans-serif; color: #ffd166; letter-spacing: .08em; text-transform: uppercase; margin-top: 3px; }
+.ccMain { flex: 1 1 auto; min-width: 0; }
+.ccTop { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.ccLv { font: 800 14px/1.25 Inter, system-ui, sans-serif; color: #fff; white-space: nowrap; }
+.ccXp { font: 600 10.5px/1.2 Inter, system-ui, sans-serif; color: var(--dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ccBar { height: 6px; border-radius: 999px; background: rgba(255,255,255,.1); overflow: hidden; margin: 7px 0 5px; }
+.ccBar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg,#ff8a3d,#ffd166); box-shadow: 0 0 10px rgba(255,209,102,.45); transition: width .35s ease; }
+.ccSub { font: 600 10.5px/1.3 Inter, system-ui, sans-serif; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ccStats { font: 600 10px/1.35 Inter, system-ui, sans-serif; color: rgba(255,255,255,.46); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 430px) {
+  .careerCard { gap: 10px; padding: 10px 11px; }
+  .ccRing { width: 54px; height: 54px; padding: 3px; }
+  .ccRingIn b { font-size: 18px; }
+  .ccRingIn span { font-size: 7px; }
+  .ccLv { font-size: 13px; } .ccXp { font-size: 9.5px; } .ccSub, .ccStats { font-size: 9.5px; }
+}
+
+/* in-game: 3 px XP bar at the top of the bottom-left card, level above Length */
+#careerHud { margin: -1px 0 8px; }
+/* the stats card grew by the level line: lift the online chat controls clear of it */
+body.playing #chatBar { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 134px); }
+body.playing #chat { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 180px); }
+.chTop { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.chTop b { font: 800 10px/1.2 Inter, system-ui, sans-serif; letter-spacing: .06em; color: #ffd166; white-space: nowrap; }
+.chTop span { font: 700 9.5px/1.2 Inter, system-ui, sans-serif; color: #7df2b0; white-space: nowrap; }
+.chBar { height: 3px; border-radius: 999px; background: rgba(255,255,255,.13); overflow: hidden; margin-top: 5px; }
+.chBar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg,#ff3d81,#ffd166); transition: width .35s ease; }
+#stats .label { margin-top: 1px; }
+body:not(.playing) #careerHud { display: none; }
+
+/* kill banner, top centre; the existing feed moves below it */
+.careerBanner { position: fixed; left: 50%; top: max(12px, env(safe-area-inset-top)); transform: translate(-50%, -10px);
+  z-index: 12; display: flex; align-items: center; gap: 10px; width: min(360px, 92vw); padding: 9px 13px;
+  border-radius: 14px; border: 1px solid var(--fxAccent, rgba(255,209,102,.55)); background: rgba(16,10,24,.92);
+  box-shadow: 0 14px 44px rgba(0,0,0,.45), 0 0 30px rgba(255,138,61,.18); opacity: 0; visibility: hidden;
+  pointer-events: none; transition: opacity .16s ease, transform .16s ease, visibility .16s; backdrop-filter: blur(8px); }
+.careerBanner.show { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+.careerBanner.revenge { border-color: rgba(255,159,28,.8); box-shadow: 0 14px 44px rgba(0,0,0,.45), 0 0 34px rgba(255,159,28,.28); }
+.cbIcon { flex: 0 0 auto; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 10px;
+  background: linear-gradient(145deg,var(--fxAccent,#ff3d81),#ff8a3d); color: #210714; font: 900 17px/1 Inter, system-ui, sans-serif; }
+.careerBanner.revenge .cbIcon { background: linear-gradient(145deg,#ffd166,#ff7a18); }
+.cbText { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.cbText b { font: 800 13px/1.2 Inter, system-ui, sans-serif; color: #fff; letter-spacing: .05em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cbText span { font: 600 10px/1.3 Inter, system-ui, sans-serif; color: #ffd166; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.app .careerBanner { top: calc(env(safe-area-inset-top) + 62px); }
+body:not(.app) #feed, body:not(.app) .feed { top: calc(max(14px, env(safe-area-inset-top)) + 62px); }
+body.app #feed, body.app .feed { top: calc(env(safe-area-inset-top) + 112px); width: min(400px, 88vw); }
+#feed .careerFe { display: flex; justify-content: center; gap: 8px; align-items: baseline; }
+#feed .careerFe b { font-weight: 800; font-size: 11px; color: #ffd166; font-variant-numeric: tabular-nums; }
+#feed .careerFe.good { border-color: rgba(255,209,102,.3); }
+#feed .careerFe.bad { border-color: rgba(255,84,112,.35); color: #ffd2da; }
+#feed .careerFe.other { opacity: .82; }
+@media (max-width: 640px) {
+  body #board { top: calc(max(12px, env(safe-area-inset-top)) + 96px) !important; }
+  body.app #board { top: calc(env(safe-area-inset-top) + 96px) !important; }
+  .careerBanner { width: min(360px, 94vw); padding: 8px 11px; }
+  .cbText b { font-size: 12px; }
+  body #feed .fe:nth-child(n+3) { display: none; } /* phones: the two newest lines */
+}
+
+/* death card: XP, level bar, breakdown, Revenge */
+#over .card.over { max-height: calc(100dvh - 28px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+#careerDeath { margin: 12px 0 14px; padding: 12px 13px; border-radius: 14px; border: 1px solid rgba(255,209,102,.22);
+  background: rgba(255,209,102,.055); }
+.cdXp { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.cdXp span { font: 800 9px/1.2 Inter, system-ui, sans-serif; letter-spacing: .18em; color: var(--dim); }
+.cdXp b { font: 800 22px/1 'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif; color: #ffd166; }
+.cdBar { height: 4px; border-radius: 999px; background: rgba(255,255,255,.12); overflow: hidden; margin: 9px 0 6px; }
+.cdBar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg,#ff3d81,#ffd166); transition: width .4s ease; }
+.cdLevel { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font: 600 10.5px/1.3 Inter, system-ui, sans-serif; color: var(--dim); }
+.cdLevel b { color: #fff; font-weight: 800; }
+.cdBreak { margin-top: 7px; font: 600 9.5px/1.45 Inter, system-ui, sans-serif; color: rgba(255,255,255,.52); }
+.cdPending { margin-top: 7px; font: 600 9.5px/1.4 Inter, system-ui, sans-serif; color: #8bd8ff; }
+#revenge.play { margin-top: 2px; }
+#revenge[hidden] { display: none; }
+#again.overSecondary { width: 100%; min-height: 42px; border-radius: 12px; border: 1px solid var(--line-2, rgba(255,255,255,.18));
+  background: rgba(255,255,255,.06); color: var(--text); font: 700 12px/1 Inter, system-ui, sans-serif; cursor: pointer; }
+body.app #over .card.over { padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
+
+/* level-up: full centre reveal, or the quiet top bar while a snake is near */
+.careerLevelUp { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; pointer-events: none;
+  opacity: 0; visibility: hidden; transition: opacity .18s ease, visibility .18s; }
+.careerLevelUp.show { opacity: 1; visibility: visible; }
+.careerLevelUp.top { place-items: start center; padding-top: calc(env(safe-area-inset-top) + 70px); }
+.careerLevelUp.show.center .lu, .careerLevelUp.show.top .lu { animation: luPop .5s cubic-bezier(.2,1.4,.35,1) both; }
+.lu { display: flex; align-items: center; gap: 14px; padding: 14px 20px 14px 14px; border-radius: 20px;
+  border: 1px solid rgba(255,209,102,.5); background: rgba(14,9,22,.94); box-shadow: 0 24px 80px rgba(0,0,0,.55), 0 0 50px rgba(255,138,61,.2);
+  backdrop-filter: blur(9px); }
+.luRing { width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; flex: 0 0 auto;
+  background: conic-gradient(#ffd166 0 100%); box-shadow: 0 0 0 5px rgba(255,209,102,.13); }
+.luRing b { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: #120a1a;
+  font: 900 23px/1 'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif; color: #fff; }
+.luText { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.luText span { font: 800 9px/1.2 Inter, system-ui, sans-serif; letter-spacing: .2em; color: #ffd166; }
+.luText b { font: 800 17px/1.2 'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif; color: #fff; }
+.luText i { font: 600 10px/1.3 Inter, system-ui, sans-serif; color: var(--dim); font-style: normal; }
+.careerLevelUp.top .lu { padding: 9px 14px 9px 9px; border-radius: 14px; }
+.careerLevelUp.top .luRing { width: 38px; height: 38px; box-shadow: 0 0 0 3px rgba(255,209,102,.12); }
+.careerLevelUp.top .luRing b { width: 30px; height: 30px; font-size: 16px; }
+.careerLevelUp.top .luText b { font-size: 13px; }
+.careerLevelUp.top .luText span { font-size: 8px; }
+.careerLevelUp.calm .lu { animation: none !important; }
+@keyframes luPop { 0% { opacity: 0; transform: translateY(8px) scale(.94); } 60% { opacity: 1; transform: translateY(-2px) scale(1.02); } 100% { opacity: 1; transform: none; } }
+
+/* kill feel: flash, shockwave, pellets, camera punch, shake, death vignette */
+.careerFlash { position: fixed; inset: 0; z-index: 36; pointer-events: none; opacity: 0; background: var(--fxColor, #ffd166); mix-blend-mode: screen; }
+.careerFlash.on { animation: fxFlash .18s ease-out both; }
+@keyframes fxFlash { 0% { opacity: .42; } 100% { opacity: 0; } }
+.careerFx { position: fixed; inset: 0; z-index: 34; pointer-events: none; overflow: hidden; }
+.careerFx .shock { position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%;
+  border: 2px solid var(--fxColor, #ffd166); box-shadow: 0 0 22px var(--fxColor, #ffd166); animation: fxShock .58s ease-out both; }
+@keyframes fxShock { 0% { opacity: .95; transform: scale(.35); } 100% { opacity: 0; transform: scale(9); } }
+.careerFx .pellet { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; border-radius: 50%; background: var(--fxColor, #ffd166);
+  box-shadow: 0 0 8px var(--fxColor, #ffd166); animation: fxPellet .62s cubic-bezier(.15,.7,.3,1) both; }
+@keyframes fxPellet { 0% { opacity: 1; transform: translate(0,0) scale(1); } 100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(.2); } }
+body.careerShake #gl { animation: fxShake .26s cubic-bezier(.36,.07,.19,.97) both; }
+@keyframes fxShake { 0%, 100% { transform: translate(0,0) scale(1); } 16% { transform: translate(-5px,3px) scale(1.012); } 33% { transform: translate(6px,-3px) scale(1.016); } 50% { transform: translate(-4px,-2px) scale(1.008); } 66% { transform: translate(3px,3px) scale(1.012); } 83% { transform: translate(-2px,1px) scale(1.004); } }
+.careerVignette { position: fixed; inset: 0; z-index: 33; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, transparent 38%, rgba(120,0,28,.55) 100%); transition: opacity .2s; }
+.careerVignette.on { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .careerLevelUp.show .lu, .careerFlash.on, .careerFx .shock, .careerFx .pellet, body.careerShake #gl, .ccBar i, .chBar i, .cdBar i { animation: none !important; transition: none !important; }
+  .careerFlash.on { opacity: 0 !important; }
+}
+
+/* Settings: career code and Feedback */
+#careerSettings, #feedback { display: grid; gap: 8px; padding-top: 10px; margin-top: 2px; border-top: 1px solid var(--line); }
+.csTitle { font: 800 9.5px/1.2 Inter, system-ui, sans-serif; letter-spacing: .16em; color: var(--dim); margin-top: 2px; }
+.csRow { display: flex; gap: 7px; align-items: stretch; }
+.csCode { flex: 1 1 auto; min-width: 0; min-height: 38px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line);
+  background: rgba(0,0,0,.3); color: var(--text); font: 500 11px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; text-overflow: ellipsis; }
+.csBtn { flex: 0 0 auto; min-height: 38px; padding: 0 13px; border-radius: 10px; border: 1px solid rgba(255,209,102,.35);
+  background: rgba(255,209,102,.1); color: #ffd166; font: 800 10px/1 Inter, system-ui, sans-serif; letter-spacing: .06em; cursor: pointer; }
+.csBtn:hover { background: rgba(255,209,102,.16); }
+.csHint { font: 500 9.5px/1.45 Inter, system-ui, sans-serif; color: var(--dim); }
+.csMsg { min-height: 1.2em; margin: 1px 0 0; font: 600 10px/1.3 Inter, system-ui, sans-serif; color: #7df2b0; }
+.csMsg.bad { color: #ff9aa9; }
+.fbMaster { display: flex; align-items: flex-start; gap: 8px; padding: 9px 10px; border-radius: 10px; border: 1px solid rgba(255,255,255,.12);
+  background: rgba(255,255,255,.04); font: 600 12px/1.3 Inter, system-ui, sans-serif; color: var(--text); cursor: pointer; }
+.fbMaster input { margin-top: 2px; accent-color: #ff3d81; }
+.fbMaster small { display: block; color: var(--dim); font: 500 9.5px/1.35 Inter, system-ui, sans-serif; margin-top: 2px; }
+.fbGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
+.fbToggle { display: flex; align-items: center; gap: 7px; min-height: 31px; font: 600 11px/1.25 Inter, system-ui, sans-serif; color: var(--text); cursor: pointer; }
+.fbToggle input { accent-color: #ff3d81; }
+.fbToggle input:disabled + * { opacity: .45; }
+.fbVol { display: grid; gap: 3px; font: 600 10.5px/1.3 Inter, system-ui, sans-serif; color: var(--text); }
+.fbVol b { color: var(--dim); font-weight: 700; }
+.fbVol input { width: 100%; accent-color: #ffd166; }
+@media (max-width: 390px) { .fbGrid { grid-template-columns: 1fr; } }
+body.careerSettingsOnly #menu .card { max-width: 560px; }
+body.careerSettingsOnly #menu .tag, body.careerSettingsOnly #menu #name, body.careerSettingsOnly #menu #skins,
+body.careerSettingsOnly #menu #play, body.careerSettingsOnly #menu #daily, body.careerSettingsOnly #menu .mode,
+body.careerSettingsOnly #menu .keys { display: none !important; }
+body.careerSettingsOnly #menu .card { max-height: calc(100dvh - 28px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto; }
+body.careerSettingsOnly #adv { display: grid !important; }
 </style>
 </head>
 <body>
@@ -629,9 +792,9 @@ body.app #toStart[hidden] { display: none; }
 
 <div id="perf" class="hud glass off"></div>
 <div id="stats" class="hud game glass">
+  <div id="careerHud" class="careerHud"></div>
   <div class="label">Length</div>
   <div class="big" id="len">10</div>
-  <div class="tier" id="tier">LV 1 · ROOKIE</div>
   <div class="sub">Rank <b id="rank">–</b> of <b id="total">–</b> · Kills <b id="kills">0</b></div>
 </div>
 <div id="board" class="hud glass"><h3>Leaderboard<span class="lbsz"><button data-d="-1" title="Smaller leaderboard" aria-label="Smaller leaderboard">−</button><button data-d="1" title="Bigger leaderboard" aria-label="Bigger leaderboard">+</button><button id="lbX" title="Hide the leaderboard" aria-label="Hide or show the leaderboard">×</button></span></h3><ol id="lb"></ol><div class="lbE" data-rs="w" title="Drag to resize (double-click: fit)"></div><div class="lbE" data-rs="s" title="Drag to resize (double-click: fit)"></div><div id="lbGrip" data-rs="ws" title="Drag to resize (double-click: fit)"></div></div>
@@ -644,13 +807,13 @@ body.app #toStart[hidden] { display: none; }
     <div class="brand"><svg viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="og" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff3d81"/><stop offset=".52" stop-color="#ff8a3d"/><stop offset="1" stop-color="#ff8a3d"/></linearGradient></defs><path d="M24 7a17 17 0 1 1-14.7 8.5" fill="none" stroke="url(#og)" stroke-width="7" stroke-linecap="round"/><circle cx="14.2" cy="10.1" r="6.2" fill="#ffd166"/><circle cx="16.3" cy="8.6" r="1.7" fill="#070a12"/></svg><div><div class="logo">exil-io</div><div class="at">at crzx.space</div></div></div>
 
     <p class="tag">Online · eat, grow, cut them off.</p>
+    <div id="careerMenu"></div>
     <input id="name" maxlength="16" placeholder="Your nickname (blank: a random one)" autocomplete="off" spellcheck="false">
     <div class="skins" id="skins" role="group" aria-label="Skin"></div>
     <button class="play" id="play">PLAY ONLINE</button>
     <div class="net" id="net">Connecting…</div>
     <a class="mode" href="offline.html">Play offline instead (runs on this device) →</a>
     <a class="mode dl" href="offline.html" download="exil-io-offline.html" title="One file: open it in a browser to play without internet">⬇ Download the offline game</a>
-    <div class="career" id="career"></div>
     <div class="keys"><span class="nw"><kbd>Mouse</kbd> steer</span> · <span class="nw"><kbd>Click</kbd>/<kbd>Space</kbd> boost</span><br><span class="nw"><kbd>←</kbd><kbd>→</kbd> steer with keys</span> · <span class="nw">Touch: drag or joystick</span>, <span class="nw">2 fingers boost</span> · <span class="nw"><kbd>P</kbd> perf</span> · <span class="nw"><kbd>M</kbd> sound</span></div>
     <button class="advBtn" id="advBtn" aria-expanded="false">⚙ Settings &amp; graphics</button>
     <div class="adv" id="adv" hidden>
@@ -670,6 +833,8 @@ body.app #toStart[hidden] { display: none; }
         <span>Sound</span>
         <button data-s="on">On</button><button data-s="off">Off</button>
       </div>
+      <div id="careerSettings"></div>
+      <div id="feedback"></div>
       <div class="tech">Server-run world · GPU-drawn · now: <span id="rnow">…</span></div>
     </div>
   </div>
@@ -708,20 +873,600 @@ body.app #toStart[hidden] { display: none; }
     <h2 id="overTitle">Run over</h2>
     <p class="by" id="by"></p>
     <p class="runline" id="runline"></p>
+    <div id="careerDeath"></div>
     <div class="grid3">
       <div><b id="oLen">0</b><span>Length</span></div>
       <div><b id="oKills">0</b><span>Kills</span></div>
       <div><b id="oBest">0</b><span>Best</span></div>
     </div>
-    <button class="play" id="again">PLAY AGAIN</button>
+    <button class="play" id="revenge" hidden>REVENGE</button>
+    <button class="overSecondary" id="again">PLAY AGAIN</button>
     <div class="overBtns"><button id="toStart">Start screen</button><button id="share" title="Share this run">Share result</button><button id="sheet" title="A picture with this run's numbers and the moment you died">⬇ Sheet</button></div>
     <div class="keys"><kbd>Enter</kbd> to respawn · <kbd>Esc</kbd> start screen</div>
   </div>
 </div>
 
-<script>window.__exilBuild = "7f97e4f";</script>
+<script>window.__exilBuild = "8c975e9";</script>
 <script>
 "use strict";
+window.CAREER_CONFIG = {"version":1,"levelCap":50,"curve":{"base":100,"growth":1.08,"roundTo":10},"levels":[0,100,210,330,460,600,750,910,1080,1270,1470,1690,1920,2170,2440,2730,3050,3390,3760,4160,4650,5190,5760,6380,7060,7780,8560,9410,10330,11310,12310,13400,14580,15840,17210,18690,20290,22020,23880,25890,28060,30400,32930,35660,38620,41810,45250,48970,52980,57320],"ranks":[{"level":1,"name":"Drifter"},{"level":10,"name":"Striker"},{"level":20,"name":"Vanguard"},{"level":30,"name":"Apex"},{"level":50,"name":"Mythic"}],"awards":{"killBase":10,"killTier":5,"killMassCap":60,"killMassFactor":1.5,"killCap":120,"firstBlood":10,"top10":20,"top3":40,"top1":80,"newBest":50,"survivalPer10":1,"survivalCap":30,"length":{"1000":10,"5000":20,"10000":40,"30000":80}},"caps":{"run":600,"minDurationMs":10000},"antiFarm":{"repeatMultipliers":[1,0.5,0.25,0]},"danger":{"massRatio":0.4,"head":320,"body":220},"api":"https://crzx.space/exil-io/"};
+"use strict";
+/* exil-io Career Level and kill/death feedback — shared by the offline page
+   (src/app.js) and the online page (online/client/client.js). One config, one
+   XP engine, one UI. The page only feeds it names, events and the current run. */
+(function () {
+  const CFG = window.CAREER_CONFIG;
+  if (!CFG || !Array.isArray(CFG.levels)) { console.warn("career-config.json missing"); return; }
+  const $ = (id) => document.getElementById(id);
+  const esc = (t) => String(t == null ? "" : t).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+  const nf = (n) => Math.max(0, Math.round(+n || 0)).toLocaleString("en-US");
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+    del(k) { try { localStorage.removeItem(k); } catch {} }
+  };
+  const offline = window.exilOffline || null;
+  const params = offline ? new URLSearchParams(offline) : new URLSearchParams(location.search);
+  const pageParams = new URLSearchParams(location.search);
+  const APP = !!window.exilOffline || pageParams.get("app") === "1";
+  const SETTINGS_ONLY = pageParams.get("settings") === "1" || params.get("settings") === "1";
+  const bridge = (m) => { try { window.webkit?.messageHandlers?.exil?.postMessage(m); } catch {} };
+
+  const KEY = { uuid: "exil.career.uuid", cache: "exil.career.cache", queue: "exil.career.queue", fx: "exil.career.fx", old: "exil.career" };
+  const EMPTY_STATS = () => ({ bestLength: 0, bestRank: 0, bestKills: 0, runs: 0, kills: 0, deaths: 0, seconds: 0, legendsKilled: 0, lastKillerName: "", lastKillerSkin: 0, lengthMilestones: [] });
+  const FX_DEFAULTS = () => ({ shake: true, flash: true, hitstop: true, slowmo: true, haptics: true, effects: 0.8, ui: 0.7, reduceMotion: false });
+  const CAUSE = { CUT: 0, HEAD_ON: 1, EDGE: 2, RISK: 3, ADMIN: 4, RESPAWN: 5 };
+  const CAUSE_NAME = ["CUT OFF", "HEAD-ON", "THE EDGE", "RISK", "ADMIN", "RESPAWN"];
+
+  function validUuid(u) {
+    return typeof u === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(u.trim());
+  }
+  function newUuid() {
+    try { if (crypto.randomUUID) return crypto.randomUUID(); } catch {}
+    try {
+      const b = new Uint8Array(16); crypto.getRandomValues(b);
+      b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
+      const h = [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+      return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+    } catch { return "00000000-0000-4000-8000-" + String(Date.now()).padStart(12, "0").slice(0, 12); }
+  }
+  function parse(raw, fallback) { try { return raw ? (JSON.parse(raw) || fallback) : fallback; } catch { return fallback; } }
+  function apiBase() {
+    const raw = (offline && offline.careerApi) || params.get("careerApi") || "";
+    if (raw) return raw.endsWith("/") ? raw : raw + "/";
+    if ((location.protocol === "http:" || location.protocol === "https:") && !location.hostname.endsWith("github.io"))
+      return location.origin + location.pathname.replace(/[^/]*$/, "");
+    return CFG.api.endsWith("/") ? CFG.api : CFG.api + "/";
+  }
+  function loadFx() {
+    const base = FX_DEFAULTS();
+    if (matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) base.reduceMotion = true;
+    Object.assign(base, parse(store.get(KEY.fx), {}));
+    const appRaw = (offline && offline.careerSettings) || params.get("careerSettings") || "";
+    if (appRaw) Object.assign(base, parse(appRaw, {}));
+    base.shake = !!base.shake; base.flash = !!base.flash; base.hitstop = !!base.hitstop;
+    base.slowmo = !!base.slowmo; base.haptics = !!base.haptics; base.reduceMotion = !!base.reduceMotion;
+    base.effects = Math.max(0, Math.min(1, +base.effects || 0)); base.ui = Math.max(0, Math.min(1, +base.ui || 0));
+    return base;
+  }
+  let fx = loadFx();
+  let uuid = (offline && offline.careerUuid) || params.get("careerUuid") || store.get(KEY.uuid) || "";
+  if (!validUuid(uuid)) uuid = newUuid();
+  store.set(KEY.uuid, uuid);
+
+  let state = normalize(parse(store.get(KEY.cache), null));
+  let pending = [];
+  try {
+    const q = parse(store.get(KEY.queue), []);
+    if (Array.isArray(q)) pending = q.filter((e) => e && e.report && e.report.runId).map((e) => ({ report: e.report, preview: e.preview || null }));
+  } catch {}
+  let loaded = false, syncing = false, lastError = "", mode = "offline", hooks = {};
+  let run = null, lastDeath = null, lastResult = null, lastReport = null;
+  let lastShownLevel = levelInfo(state.xp).level;
+  let bannerTimer = 0, levelTimer = 0;
+  let settingsBuilt = false, feedbackBuilt = false;
+
+  function normalize(c) {
+    if (!c || typeof c !== "object") c = {};
+    const xp = Math.max(0, Math.round(+c.xp || 0));
+    const info = levelInfo(xp);
+    const s = Object.assign(EMPTY_STATS(), c.stats || {});
+    s.lengthMilestones = Array.isArray(s.lengthMilestones) ? s.lengthMilestones.map(Number).filter((n) => n > 0) : [];
+    return {
+      xp, level: info.level, rank: info.rank, xpInto: info.xpInto, xpToNext: info.xpToNext,
+      unlocked: Array.isArray(c.unlocked) ? c.unlocked : [],
+      stats: s, configVersion: +c.configVersion || CFG.version
+    };
+  }
+  function levelInfo(xp) {
+    xp = Math.max(0, Math.round(+xp || 0));
+    const levels = CFG.levels, cap = CFG.levelCap || levels.length;
+    let idx = 0;
+    for (let i = 0; i < levels.length; i++) { if (xp >= levels[i]) idx = i; else break; }
+    const level = Math.min(cap, idx + 1), start = levels[idx] || 0, next = levels[idx + 1];
+    const rank = rankFor(level);
+    return { xp, level, rank, xpInto: xp - start, xpToNext: next == null ? 0 : Math.max(0, next - start) };
+  }
+  function rankFor(level) {
+    let name = (CFG.ranks && CFG.ranks[0] && CFG.ranks[0].name) || "Drifter";
+    for (const r of CFG.ranks || []) if (level >= r.level) name = r.name;
+    return name;
+  }
+  function displayXp() {
+    let xp = state.xp;
+    for (const e of pending) if (e.preview) xp += Math.max(0, +e.preview.xp || 0);
+    return xp;
+  }
+  function displayStats() {
+    for (let i = pending.length - 1; i >= 0; i--) if (pending[i].preview && pending[i].preview.afterStats) return pending[i].preview.afterStats;
+    return state.stats;
+  }
+  function pendingXp() { return pending.reduce((a, e) => a + Math.max(0, +((e.preview && e.preview.xp) || 0)), 0); }
+  function saveCache() { store.set(KEY.cache, JSON.stringify(state)); }
+  function saveQueue() { store.set(KEY.queue, JSON.stringify(pending)); }
+  function saveFx() {
+    store.set(KEY.fx, JSON.stringify(fx));
+    bridge({ t: "career-settings", settings: { ...fx } });
+    applyVolumes();
+  }
+  function applyVolumes() {
+    if (hooks.sfx && hooks.sfx.setVolumes) hooks.sfx.setVolumes({ effects: fx.effects, ui: fx.ui });
+  }
+  function legacyStats() {
+    const old = parse(store.get(KEY.old), {});
+    const best = Math.max(+old.best || 0, +store.get("exil.best") || 0, +store.get("exil.best.online") || 0);
+    if (!(old.runs || old.best || old.kills || old.seconds || best)) return undefined;
+    return { bestLength: Math.max(0, Math.round(best)), bestKills: 0, runs: Math.max(0, Math.round(+old.runs || 0)),
+      kills: Math.max(0, Math.round(+old.kills || 0)), seconds: Math.max(0, Math.round(+old.seconds || 0)) };
+  }
+  function postCareer() {
+    if (!APP) return;
+    const info = levelInfo(displayXp());
+    bridge({ t: "career", uuid, level: info.level, rank: info.rank, xp: displayXp(), xpInto: info.xpInto, xpToNext: info.xpToNext, pending: pending.length });
+  }
+
+  /* ---------------- server ---------------- */
+  async function loadRemote(create = true) {
+    const legacy = legacyStats();
+    const body = { uuid, create };
+    if (create && legacy) body.legacy = legacy;
+    const r = await fetch(apiBase() + "api/career/load", {
+      method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    });
+    if (!r.ok) throw new Error("load " + r.status);
+    state = normalize(await r.json()); loaded = true; saveCache(); lastError = "";
+  }
+  async function fetchImported(next) {
+    const r = await fetch(apiBase() + "api/career/load", {
+      method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uuid: next, create: false })
+    });
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error("load " + r.status);
+    return normalize(await r.json());
+  }
+  async function postRun(entry) {
+    const r = await fetch(apiBase() + "api/career/run", {
+      method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(Object.assign({ uuid }, entry.report))
+    });
+    if (!r.ok) throw new Error("run " + r.status);
+    return r.json();
+  }
+  async function sync() {
+    if (syncing) return;
+    syncing = true;
+    try {
+      if (!loaded) await loadRemote();
+      while (pending.length) {
+        const entry = pending[0];
+        const res = await postRun(entry);
+        const before = levelInfo(displayXp()).level;
+        pending.shift();
+        if (res && res.career) state = normalize(res.career);
+        saveQueue(); saveCache();
+        const after = levelInfo(displayXp()).level;
+        if (lastResult && lastReport && entry.report.runId === lastReport.runId) {
+          lastResult.server = res;
+          lastResult.awardedXp = +res.awardedXp || 0;
+          lastResult.xp = +res.awardedXp || 0;
+          lastResult.afterStats = state.stats;
+          lastResult.afterLevel = levelInfo(state.xp).level;
+          renderDeath();
+        }
+        if (after > before) maybeLevelUp(after, run && run.dead === false ? "live" : "menu");
+        renderAll();
+      }
+      lastError = "";
+    } catch (e) {
+      lastError = "Saved on this device · sync when online";
+    } finally { syncing = false; renderAll(); }
+  }
+
+  function killXpValue(tier, mass) {
+    const a = CFG.awards;
+    const raw = a.killBase + a.killTier * Math.max(0, Math.min(4, +tier || 0)) +
+      Math.min(a.killMassCap, Math.round(a.killMassFactor * Math.sqrt(Math.max(0, +mass || 0))));
+    return Math.min(a.killCap, raw);
+  }
+  function multiplier(n) {
+    const m = CFG.antiFarm.repeatMultipliers;
+    return +m[Math.min(Math.max(0, n), m.length - 1)] || 0;
+  }
+  function killAward(name, tier, mass, seen) {
+    const key = String(name || "").trim().toLowerCase();
+    const n = seen[key] || 0; seen[key] = n + 1;
+    return Math.round(killXpValue(tier, mass) * multiplier(n));
+  }
+  function previewRun(input) {
+    const a = CFG.awards, caps = CFG.caps;
+    const base = displayStats();
+    const duration = Math.max(0, +input.durationMs || 0);
+    const kills = Array.isArray(input.kills) ? input.kills : [];
+    const seen = {};
+    let killXp = 0;
+    for (const k of kills) killXp += killAward(k.name, k.tier, k.mass, seen);
+    const first = kills.length ? a.firstBlood : 0;
+    let place = 0;
+    if (+input.rank === 1) place = a.top1;
+    else if (+input.rank >= 2 && +input.rank <= 3) place = a.top3;
+    else if (+input.rank >= 4 && +input.rank <= 10) place = a.top10;
+    const newBest = +input.length > (+base.bestLength || 0);
+    const survival = duration >= caps.minDurationMs ? Math.min(a.survivalCap, Math.floor(duration / 10000)) * a.survivalPer10 : 0;
+    let milestones = 0; const milestoneList = [...(base.lengthMilestones || [])];
+    if (duration >= caps.minDurationMs) {
+      for (const [key, val] of Object.entries(a.length || {})) {
+        const th = +key;
+        if (+input.length >= th && !milestoneList.includes(th)) { milestones += val; milestoneList.push(th); }
+      }
+    }
+    milestoneList.sort((x, y) => x - y);
+    let xp = killXp + first + place + (newBest ? a.newBest : 0) + survival + milestones;
+    if (duration < caps.minDurationMs) xp = 0;
+    xp = Math.max(0, Math.min(caps.run, xp));
+    const after = Object.assign({}, base, {
+      bestLength: Math.max(+base.bestLength || 0, +input.length || 0),
+      bestKills: Math.max(+base.bestKills || 0, kills.length),
+      runs: (+base.runs || 0) + 1,
+      kills: (+base.kills || 0) + kills.length,
+      deaths: (+base.deaths || 0) + 1,
+      seconds: (+base.seconds || 0) + Math.floor(duration / 1000),
+      legendsKilled: (+base.legendsKilled || 0) + kills.filter((k) => +k.tier === 4).length,
+      lastKillerName: String(input.killerName || "The edge").slice(0, 32),
+      lastKillerSkin: +input.killerSkin || 0,
+      lengthMilestones: milestoneList
+    });
+    if (+input.rank > 0) after.bestRank = after.bestRank > 0 ? Math.min(after.bestRank, +input.rank) : +input.rank;
+    const beforeLevel = levelInfo(displayXp()).level;
+    return { xp, killXp, firstBlood: first, placement: place, newBest: newBest ? a.newBest : 0,
+      survival, milestones, breakdown: { kills: killXp, firstBlood: first, placement: place, newBest: newBest ? a.newBest : 0, survival, milestones },
+      afterStats: after, beforeLevel, afterLevel: levelInfo(displayXp() + xp).level, newBestRun: newBest };
+  }
+
+  /* ---------------- run ---------------- */
+  function startRun(runMode) {
+    const effective = displayXp();
+    run = { id: newUuid(), mode: runMode || mode, t0: Date.now(), kills: [], seen: {}, killXp: 0, rank: 0, players: 0,
+      startLevel: levelInfo(effective).level, lastShownLevel: levelInfo(effective).level, revengeDone: false, dead: false };
+    lastDeath = null; lastResult = null; lastReport = null;
+    renderHud(); postCareer();
+    return run;
+  }
+  function onKill(ev) {
+    if (!ev) return null;
+    const names = ev.names || [];
+    const nameOf = (slot) => {
+      if (slot === 255 || slot < 0) return "The edge";
+      if (typeof names === "function") return names(slot) || "Snake";
+      return names[slot] || "Snake";
+    };
+    const me = +ev.me;
+    const killer = +ev.killer, victim = +ev.victim, cause = +ev.cause;
+    const edge = killer < 0 || killer === 255;
+    const vn = nameOf(victim), kn = edge ? "The edge" : nameOf(killer);
+    const vt = Math.max(0, Math.min(4, +ev.victimTier || 0)), vm = Math.max(0, +ev.victimMass || 0);
+    const kt = Math.max(0, Math.min(4, +ev.killerTier || 0)), km = Math.max(0, +ev.killerMass || 0);
+    if (victim === me) {
+      lastDeath = { killer: kn, killerSkin: +ev.killerSkin || 0, killerTier: kt, killerMass: km, cause, at: Date.now() };
+      const line = cause === CAUSE.EDGE ? "You hit the edge of the world" : cause === CAUSE.HEAD_ON ? `You hit ${kn} head-on` : `${kn} cut you off`;
+      if (run) feedLine(line, "", "bad");
+      return { youDie: true, cause, killer: kn, causeName: CAUSE_NAME[cause] || "CUT OFF" };
+    }
+    if (killer === me && run) {
+      const first = run.kills.length === 0;
+      const xp = killAward(vn, vt, vm, run.seen) + (first ? CFG.awards.firstBlood : 0);
+      run.kills.push({ name: vn, tier: vt, mass: vm });
+      run.killXp += xp;
+      const revenge = !run.revengeDone && vn && vn.toLowerCase() === String(displayStats().lastKillerName || "").toLowerCase();
+      if (revenge) run.revengeDone = true;
+      const title = revenge ? "REVENGE" : cause === CAUSE.HEAD_ON ? `YOU HIT ${vn.toUpperCase()} HEAD-ON` : `YOU CUT OFF ${vn.toUpperCase()}`;
+      const sub = `${tierName(vt)} · ${nf(vm * 10)} · +${nf(xp)} XP`;
+      showBanner(title, sub, revenge ? "revenge" : "kill", ev.victimColor);
+      feedLine(cause === CAUSE.HEAD_ON ? `You hit ${vn} head-on` : `You cut off ${vn}`, `+${nf(xp)} XP`, "good");
+      if (hooks.sfx && hooks.sfx.kill) hooks.sfx.kill();
+      haptic("kill");
+      impact(revenge ? "revenge" : "kill");
+      const liveLevel = levelInfo(displayXp() + run.killXp).level;
+      if (liveLevel > run.lastShownLevel) { run.lastShownLevel = liveLevel; maybeLevelUp(liveLevel, "live"); }
+      renderHud(); renderMenu(); postCareer();
+      return { youKill: true, xp, first, revenge, victim: vn, victimTier: vt, victimMass: vm,
+        hitStop: fx.hitstop && !fx.reduceMotion ? 80 : 0, slowMo: 0 };
+    }
+    if (run) {
+      const line = cause === CAUSE.HEAD_ON ? `${kn} hit ${vn} head-on` : `${kn} cut off ${vn}`;
+      feedLine(line, "", "other");
+    }
+    return { other: true, killer: kn, victim: vn, cause };
+  }
+  function tierName(t) { return ["ROOKIE", "CASUAL", "HUNTER", "ELITE", "LEGEND"][Math.max(0, Math.min(4, +t || 0))]; }
+  function endRun(input) {
+    input = input || {};
+    const kills = (run ? run.kills : []) || [];
+    const durationMs = Math.max(0, Math.round(+input.durationMs || (run ? Date.now() - run.t0 : 0)));
+    const report = {
+      runId: (run && run.id) || newUuid(), mode: input.mode || (run ? run.mode : mode), startedAt: new Date(run ? run.t0 : Date.now()).toISOString(),
+      durationMs, length: Math.max(0, Math.round(+input.length || 0)), rank: Math.max(0, Math.round(+input.rank || 0)),
+      players: Math.max(0, Math.round(+input.players || 0)), deathCause: input.deathCause || "CUT",
+      kills: kills.map((k) => ({ name: k.name, tier: k.tier, mass: k.mass })),
+      killerName: input.killerName || (lastDeath && lastDeath.killer) || "The edge",
+      killerSkin: +input.killerSkin || (lastDeath && lastDeath.killerSkin) || 0
+    };
+    const preview = previewRun(report);
+    const entry = { report, preview };
+    pending.push(entry); saveQueue(); saveCache();
+    lastReport = report; lastResult = Object.assign({}, preview, { report, input, server: null });
+    if (run) run.dead = true;
+    renderDeath(); renderAll(); maybeLevelUp(preview.afterLevel, "death");
+    if (hooks.sfx && hooks.sfx.death) hooks.sfx.death(); haptic("death"); impact("death");
+    const slow = fx.slowmo && !fx.reduceMotion ? 800 : 0;
+    run = null;
+    if (navigator.onLine) sync(); else lastError = "Saved on this device · sync when online";
+    return lastResult;
+  }
+  function best() { return Math.max(displayStats().bestLength || 0, lastResult ? (lastResult.afterStats.bestLength || 0) : 0); }
+  function isRevenge(name, skin) {
+    const target = String(displayStats().lastKillerName || "").toLowerCase();
+    if (!target || target === "the edge" || String(name || "").toLowerCase() !== target) return false;
+    const s = +displayStats().lastKillerSkin || 0;
+    return !s || skin == null || +skin === s;
+  }
+  function revengeTarget() { const n = displayStats().lastKillerName || ""; return n && n !== "The edge" ? n : ""; }
+
+  /* ---------------- level-up and danger ---------------- */
+  let dangerFn = null;
+  function maybeLevelUp(level, kind) {
+    if (!(level > lastShownLevel)) return;
+    lastShownLevel = level;
+    showLevelUp(level, { kind, danger: kind === "live" ? (dangerFn ? !!dangerFn() : false) : false });
+  }
+  function showLevelUp(level, opts) {
+    opts = opts || {};
+    ensureUi();
+    const el = $("careerLevelUp"); if (!el) return;
+    const info = levelInfo(CFG.levels[Math.max(0, Math.min(CFG.levels.length - 1, level - 1))] || 0);
+    const rank = info.rank;
+    const top = opts.kind === "live" && opts.danger;
+    el.className = "careerLevelUp show " + (top ? "top" : "center") + (fx.reduceMotion ? " calm" : "");
+    el.innerHTML = `<div class="lu"><div class="luRing"><b>${level}</b></div><div class="luText"><span>LEVEL UP</span><b>Lv ${level} · ${esc(rank)}</b><i>${top ? "Keep steering" : "Your rank rises"}</i></div></div>`;
+    el.setAttribute("aria-live", "assertive");
+    if (hooks.sfx && hooks.sfx.tier) hooks.sfx.tier();
+    haptic("level");
+    clearTimeout(levelTimer);
+    levelTimer = setTimeout(() => { el.className = "careerLevelUp"; }, 1050);
+  }
+  function setDanger(fn) { dangerFn = typeof fn === "function" ? fn : null; }
+
+  /* ---------------- effects ---------------- */
+  function ensureUi() {
+    if (!$("careerBanner")) {
+      const b = document.createElement("div"); b.id = "careerBanner"; b.className = "careerBanner"; b.setAttribute("aria-live", "polite"); document.body.appendChild(b);
+    }
+    if (!$("careerLevelUp")) {
+      const l = document.createElement("div"); l.id = "careerLevelUp"; l.className = "careerLevelUp"; l.setAttribute("aria-live", "assertive"); document.body.appendChild(l);
+    }
+    if (!$("careerFlash")) { const f = document.createElement("div"); f.id = "careerFlash"; f.className = "careerFlash"; document.body.appendChild(f); }
+    if (!$("careerFx")) { const f = document.createElement("div"); f.id = "careerFx"; f.className = "careerFx"; document.body.appendChild(f); }
+    if (!$("careerVignette")) { const v = document.createElement("div"); v.id = "careerVignette"; v.className = "careerVignette"; document.body.appendChild(v); }
+  }
+  function active(k) { return !!fx[k] && !fx.reduceMotion; }
+  function haptic(kind) {
+    if (!fx.haptics) return;
+    if (typeof hooks.haptic === "function") { hooks.haptic(kind); return; }
+    if (APP) { bridge({ t: "haptic", kind }); return; }
+    try { if (navigator.vibrate) navigator.vibrate(kind === "level" ? [12, 30, 12] : kind === "death" ? 22 : 8); } catch {}
+  }
+  function feedLine(text, xp, tone) {
+    const el = $("feed"); if (!el) return;
+    const line = document.createElement("div");
+    line.className = "fe careerFe" + (tone ? " " + tone : "");
+    line.innerHTML = `<span>${esc(text)}</span>${xp ? `<b>${esc(xp)}</b>` : ""}`;
+    el.prepend(line);
+    while (el.children.length > 5) el.lastChild.remove();
+    setTimeout(() => { line.classList.add("out"); setTimeout(() => line.remove(), 400); }, 5200);
+  }
+  function showBanner(title, sub, tone, accent) {
+    ensureUi();
+    const el = $("careerBanner"); if (!el) return;
+    el.className = "careerBanner show " + (tone || "kill");
+    el.style.setProperty("--fxAccent", accent || "");
+    el.innerHTML = `<div class="cbIcon">${tone === "revenge" ? "!" : "✂"}</div><div class="cbText"><b>${esc(title)}</b><span>${esc(sub)}</span></div>`;
+    clearTimeout(bannerTimer); bannerTimer = setTimeout(() => { el.className = "careerBanner"; }, 1900);
+  }
+  function callImpact(kind) {
+    const color = kind === "death" ? "#ff5470" : kind === "revenge" ? "#ff9f1c" : "#ffd166";
+    if (active("flash")) {
+      const f = $("careerFlash");
+      if (f) { f.style.setProperty("--fxColor", color); f.classList.remove("on"); void f.offsetWidth; f.classList.add("on"); }
+    }
+    if (active("shake")) {
+      document.body.classList.remove("careerShake"); void document.body.offsetWidth; document.body.classList.add("careerShake");
+      setTimeout(() => document.body.classList.remove("careerShake"), 280);
+    }
+    const layer = $("careerFx");
+    if (layer && !fx.reduceMotion) {
+      const r = document.createElement("i"); r.className = "shock"; r.style.setProperty("--fxColor", color);
+      layer.appendChild(r); setTimeout(() => r.remove(), 650);
+      for (let i = 0; i < 10; i++) {
+        const p = document.createElement("i"); p.className = "pellet";
+        const a = Math.random() * Math.PI * 2, d = 38 + Math.random() * 92;
+        p.style.setProperty("--dx", `${Math.cos(a) * d}px`); p.style.setProperty("--dy", `${Math.sin(a) * d}px`);
+        p.style.setProperty("--fxColor", color); p.style.animationDelay = `${Math.random() * 40}ms`;
+        layer.appendChild(p); setTimeout(() => p.remove(), 700);
+      }
+    }
+    if (kind === "death" && !fx.reduceMotion) {
+      const v = $("careerVignette"); if (v) { v.classList.add("on"); setTimeout(() => v.classList.remove("on"), 950); }
+    }
+  }
+  function impact(kind) { callImpact(kind); }
+  function death() { impact("death"); }
+  function fxHitStop() { return active("hitstop") ? 80 : 0; }
+  function fxSlowMo() { return active("slowmo") ? 800 : 0; }
+
+  /* ---------------- rendering ---------------- */
+  function levelMarkup(info, extra) {
+    const pct = info.xpToNext ? Math.max(0, Math.min(100, info.xpInto / info.xpToNext * 100)) : 100;
+    return `<div class="ccTop"><span class="ccLv">Lv ${info.level} · ${esc(info.rank)}</span><span class="ccXp">${info.xpToNext ? `${nf(info.xpInto)} / ${nf(info.xpToNext)} XP` : "MAX"}</span></div>
+      <div class="ccBar"><i style="width:${pct.toFixed(2)}%"></i></div>
+      <div class="ccSub">${info.xpToNext ? `${nf(info.xpToNext - info.xpInto)} to ${info.level + 1}` : "Mythic — the top"}${extra ? ` · ${esc(extra)}` : ""}</div>`;
+  }
+  function renderMenu() {
+    const el = $("careerMenu"); if (!el) return;
+    const info = levelInfo(displayXp()), stats = displayStats();
+    const extra = pending.length ? `${pending.length} run${pending.length === 1 ? "" : "s"} to sync` : lastError ? "saved on this device" : "";
+    el.innerHTML = `<div class="careerCard">
+      <div class="ccRing" style="--pct:${info.xpToNext ? Math.max(0, Math.min(100, info.xpInto / info.xpToNext * 100)) : 100}"><div class="ccRingIn"><b>${info.level}</b><span>${esc(info.rank)}</span></div></div>
+      <div class="ccMain">${levelMarkup(info, extra)}<div class="ccStats">${nf(stats.runs)} run${stats.runs === 1 ? "" : "s"}${stats.bestLength ? ` · Best ${nf(stats.bestLength)}` : ""}${stats.kills ? ` · ${nf(stats.kills)} kills` : ""}</div></div>
+    </div>`;
+    postCareer();
+  }
+  function renderHud() {
+    const el = $("careerHud"); if (!el) return;
+    const xp = displayXp() + (run ? run.killXp : 0), info = levelInfo(xp);
+    const pct = info.xpToNext ? Math.max(0, Math.min(100, info.xpInto / info.xpToNext * 100)) : 100;
+    el.innerHTML = `<div class="chTop"><b>Lv ${info.level} · ${esc(info.rank)}</b>${run && run.killXp ? `<span>+${nf(run.killXp)} XP</span>` : ""}</div><div class="chBar"><i style="width:${pct.toFixed(2)}%"></i></div>`;
+    postCareer();
+  }
+  function renderDeath() {
+    if (!lastResult) return;
+    const r = lastResult;
+    const after = levelInfo(displayXp());
+    const dc = r.input && r.input.deathCause;
+    const cause = typeof dc === "number" ? dc : dc === "HEAD_ON" ? CAUSE.HEAD_ON : dc === "EDGE" ? CAUSE.EDGE : (lastDeath && lastDeath.cause != null ? lastDeath.cause : CAUSE.CUT);
+    const killer = r.report.killerName || "The edge";
+    const isEdge = !killer || killer === "The edge";
+    const el = $("careerDeath");
+    if ($("overTitle")) $("overTitle").textContent = CAUSE_NAME[cause] || "RUN OVER";
+    if ($("by")) {
+      const km = +((r.input && r.input.killerMass) || 0);
+      $("by").innerHTML = isEdge ? "You hit the edge of the world" : `<b>${esc(killer)}</b> · ${tierName(r.input && r.input.killerTier)}${km ? ` · ${nf(km * 10)} length` : ""}`;
+    }
+    if (el) {
+      const xp = r.server ? (+r.server.awardedXp || 0) : r.xp;
+      const b = r.breakdown || {};
+      const parts = xp > 0 ? [["Kills", b.kills], ["First blood", b.firstBlood], ["Place", b.placement], ["New best", b.newBest], ["Survival", b.survival], ["Length", b.milestones]].filter(([, v]) => v) : [];
+      const barPct = after.xpToNext ? Math.max(0, Math.min(100, after.xpInto / after.xpToNext * 100)) : 100;
+      el.innerHTML = `<div class="cdXp"><span>RUN XP</span><b>+${nf(xp)} XP</b></div>
+        <div class="cdBar"><i style="width:${barPct.toFixed(2)}%"></i></div>
+        <div class="cdLevel"><b>Lv ${after.level} · ${esc(after.rank)}</b><span>${after.xpToNext ? `${nf(after.xpInto)} / ${nf(after.xpToNext)} XP` : "MAX"}</span></div>
+        ${parts.length ? `<div class="cdBreak">${parts.map(([k, v]) => `${esc(k)} ${nf(v)}`).join(" · ")}</div>` : ""}
+        ${pending.length ? `<div class="cdPending">Saved on this device · ${pending.length} run${pending.length === 1 ? "" : "s"} to sync</div>` : ""}`;
+    }
+    const rev = $("revenge");
+    if (rev) { const target = revengeTarget(); rev.hidden = !target; if (target) rev.textContent = `REVENGE ON ${target.toUpperCase()}`; }
+    if ($("oBest")) { const b = r.afterStats && r.afterStats.bestLength; if (b != null) $("oBest").textContent = nf(b); }
+  }
+  function renderAll() { ensureUi(); renderMenu(); renderHud(); renderDeath(); postCareer(); }
+
+  /* ---------------- settings ---------------- */
+  function openSettings() {
+    const adv = $("adv"); if (adv) adv.hidden = false;
+    const btn = $("advBtn"); if (btn) btn.setAttribute("aria-expanded", "true");
+    if (SETTINGS_ONLY) document.body.classList.add("careerSettingsOnly");
+    setTimeout(() => { const el = $("careerSettings"); if (el) el.scrollIntoView({ block: "center" }); }, 60);
+  }
+  function renderSettings() {
+    const el = $("careerSettings"); if (!el) return;
+    el.innerHTML = `<div class="csTitle">CAREER CODE</div>
+      <div class="csRow"><input id="csCode" class="csCode" readonly value="${esc(uuid)}" aria-label="Career code"><button id="csCopy" class="csBtn" type="button">Copy</button></div>
+      <div class="csHint">Keep this code. Import it on another device to restore this career. Anyone with the code can use it.</div>
+      <div class="csRow"><input id="csImport" class="csCode" placeholder="Paste a career code" autocomplete="off" spellcheck="false" aria-label="Paste a career code"><button id="csImportGo" class="csBtn" type="button">Import</button></div>
+      <p id="csMsg" class="csMsg" role="status"></p>`;
+    const copy = $("csCopy"), imp = $("csImportGo"), inp = $("csImport"), msg = $("csMsg");
+    const say = (t, bad) => { if (msg) { msg.textContent = t || ""; msg.className = "csMsg" + (bad ? " bad" : ""); } };
+    if (copy) copy.onclick = async () => {
+      try { await navigator.clipboard.writeText(uuid); say("Career code copied."); }
+      catch { const i = $("csCode"); if (i) { i.focus(); i.select(); try { document.execCommand("copy"); say("Career code copied."); } catch { say("Select the code and copy it.", true); } } }
+    };
+    if (imp && inp) imp.onclick = () => {
+      const next = inp.value.trim();
+      if (!validUuid(next)) { say("That is not a valid career code.", true); return; }
+      if (next === uuid) { say("This is already your career."); return; }
+      if ((pending.length || (run && run.kills.length)) && !confirm("Importing another career discards this device's unsent runs. Continue?")) return;
+      importUuid(next); say("Career imported. Loading…");
+    };
+    if (inp) inp.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") imp && imp.click(); });
+  }
+  function renderFeedback() {
+    const el = $("feedback"); if (!el) return;
+    const on = (k) => active(k);
+    el.innerHTML = `<div class="csTitle">FEEDBACK</div>
+      <label class="fbMaster"><input type="checkbox" id="fbReduce" ${fx.reduceMotion ? "checked" : ""}> <span>Reduce motion <small>turns off shake, flashes, hit-stop and slow-mo</small></span></label>
+      <div class="fbGrid">
+        <label class="fbToggle"><input type="checkbox" data-fx="shake" ${on("shake") ? "checked" : ""} ${fx.reduceMotion ? "disabled" : ""}> Screen shake</label>
+        <label class="fbToggle"><input type="checkbox" data-fx="flash" ${on("flash") ? "checked" : ""} ${fx.reduceMotion ? "disabled" : ""}> Flashes</label>
+        <label class="fbToggle"><input type="checkbox" data-fx="hitstop" ${on("hitstop") ? "checked" : ""} ${fx.reduceMotion ? "disabled" : ""}> Hit-stop</label>
+        <label class="fbToggle"><input type="checkbox" data-fx="slowmo" ${on("slowmo") ? "checked" : ""} ${fx.reduceMotion ? "disabled" : ""}> Slow-mo</label>
+        <label class="fbToggle"><input type="checkbox" data-fx="haptics" ${fx.haptics ? "checked" : ""}> Haptics</label>
+      </div>
+      <label class="fbVol">Effects volume <b>${Math.round(fx.effects * 100)}%</b><input type="range" min="0" max="100" step="5" data-vol="effects" value="${Math.round(fx.effects * 100)}"></label>
+      <label class="fbVol">UI volume <b>${Math.round(fx.ui * 100)}%</b><input type="range" min="0" max="100" step="5" data-vol="ui" value="${Math.round(fx.ui * 100)}"></label>`;
+    const reduce = $("fbReduce");
+    if (reduce) reduce.onchange = () => { fx.reduceMotion = !!reduce.checked; saveFx(); renderFeedback(); };
+    for (const cb of el.querySelectorAll("input[data-fx]")) cb.onchange = () => { fx[cb.dataset.fx] = !!cb.checked; saveFx(); renderFeedback(); };
+    for (const r of el.querySelectorAll("input[data-vol]")) r.oninput = () => { fx[r.dataset.vol] = +r.value / 100; saveFx(); const b = r.parentElement && r.parentElement.querySelector("b"); if (b) b.textContent = Math.round(fx[r.dataset.vol] * 100) + "%"; };
+  }
+  async function importUuid(next) {
+    const say = (t, bad) => { const m = $("csMsg"); if (m) { m.textContent = t || ""; m.className = "csMsg" + (bad ? " bad" : ""); } };
+    try {
+      const imported = await fetchImported(next);
+      if (!imported) { say("Career not found. Check the code.", true); return false; }
+      uuid = next; store.set(KEY.uuid, uuid); store.del(KEY.cache); store.del(KEY.queue);
+      state = imported; pending = []; loaded = true; lastError = ""; lastResult = null; lastReport = null;
+      lastShownLevel = levelInfo(state.xp).level;
+      bridge({ t: "career-uuid", uuid }); renderAll(); openSettings(); say("Career imported.");
+      return true;
+    } catch {
+      say("Could not load that career. Try again.", true); return false;
+    }
+  }
+
+  /* ---------------- init / API ---------------- */
+  function init(opts) {
+    opts = opts || {}; hooks = opts; mode = opts.mode || (location.protocol === "http:" && !APP ? "online" : "offline");
+    if (opts.sfx) { hooks.sfx = opts.sfx; applyVolumes(); }
+    ensureUi(); renderSettings(); renderFeedback(); renderAll();
+    if (SETTINGS_ONLY) openSettings();
+    if (displayXp() > state.xp) maybeLevelUp(levelInfo(displayXp()).level, "menu");
+    if (navigator.onLine) sync();
+    addEventListener("online", () => sync());
+    addEventListener("offline", () => { lastError = "Saved on this device · sync when online"; renderMenu(); });
+    document.addEventListener("visibilitychange", () => { if (!document.hidden && pending.length) sync(); });
+    setTimeout(function retry() { if (pending.length) sync(); setTimeout(retry, 30000); }, 30000);
+    return api;
+  }
+  const api = {
+    init, startRun, onKill, endRun, showLevelUp, setDanger, renderAll, renderMenu, renderHud, renderSettings,
+    current: () => (run ? { id: run.id, startedAt: new Date(run.t0).toISOString(), mode: run.mode, kills: run.kills.length } : null),
+    best, isRevenge, revengeTarget, openSettings, uuid: () => uuid, importUuid,
+    display: () => ({ ...levelInfo(displayXp()), stats: displayStats(), pending: pending.length }),
+    fx, haptic, sync,
+    fxSlowMo, // the page uses this for its own frame timing
+    config: CFG
+  };
+  window.Career = api;
+})();
 /* ============================================================================
    WebGL 2 renderer (fallback when WebGPU is unavailable).
    Interface shared with the WebGPU renderer:
@@ -1826,13 +2571,15 @@ function bindSteering(canvas, params, store, playing, currentAim, onInput) {
 /* Procedural sound: no audio files, so the single-file build stays one file. The
    context is created on the first gesture (browsers block sound before one). */
 function createSfx(enabled = true) {
-  let ctx = null, master = null, boostOsc = null, boostGain = null, noiseBuf = null;
+  let ctx = null, master = null, fxGain = null, uiGain = null, effectsVol = 1, uiVol = 1, boostOsc = null, boostGain = null, noiseBuf = null;
   const AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
   const ensure = () => {
     if (ctx || !AC) return ctx;
     try {
       ctx = new AC();
       master = ctx.createGain(); master.gain.value = 0.16; master.connect(ctx.destination);
+      fxGain = ctx.createGain(); fxGain.gain.value = effectsVol; fxGain.connect(master);
+      uiGain = ctx.createGain(); uiGain.gain.value = uiVol; uiGain.connect(master);
       noiseBuf = ctx.createBuffer(1, Math.max(1, Math.floor(ctx.sampleRate * 0.5)), ctx.sampleRate);
       const d = noiseBuf.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -1841,7 +2588,7 @@ function createSfx(enabled = true) {
   };
   const live = () => enabled && !!ensure() && ctx.state === 'running';
   const resume = () => { ensure(); if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {}); };
-  const tone = (f0, f1, dur, type, vol, delay = 0) => {
+  const tone = (f0, f1, dur, type, vol, delay = 0, bus = "fx") => {
     if (!live()) return;
     const t = ctx.currentTime + delay, o = ctx.createOscillator(), g = ctx.createGain();
     o.type = type; o.frequency.setValueAtTime(f0, t);
@@ -1849,14 +2596,14 @@ function createSfx(enabled = true) {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(vol, t + 0.008);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g).connect(master); o.start(t); o.stop(t + dur + 0.02);
+    o.connect(g).connect(bus === "ui" ? uiGain : fxGain); o.start(t); o.stop(t + dur + 0.02);
   };
   const noise = (dur, vol, cut, delay = 0) => {
     if (!live()) return;
     const t = ctx.currentTime + delay, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
     s.buffer = noiseBuf; f.type = 'lowpass'; f.frequency.value = cut;
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    s.connect(f).connect(g).connect(master); s.start(t); s.stop(t + dur);
+    s.connect(f).connect(g).connect(fxGain); s.start(t); s.stop(t + dur);
   };
   const stopBoost = () => { if (boostGain) boostGain.gain.setTargetAtTime(0, ctx.currentTime, 0.04); };
   const boost = (on) => {
@@ -1867,18 +2614,25 @@ function createSfx(enabled = true) {
       boostOsc.type = 'sawtooth'; boostOsc.frequency.value = 62;
       f.type = 'lowpass'; f.frequency.value = 380;
       boostGain.gain.value = 0;
-      boostOsc.connect(f).connect(boostGain).connect(master); boostOsc.start();
+      boostOsc.connect(f).connect(boostGain).connect(fxGain); boostOsc.start();
     }
     boostGain.gain.setTargetAtTime(on && live() ? 0.055 : 0, ctx.currentTime, 0.05);
   };
   return {
     resume,
     setEnabled(v) { enabled = !!v; if (!enabled) { stopBoost(); } else resume(); },
+    setVolumes(v) {
+      if (!v) return;
+      effectsVol = Math.max(0, Math.min(1, +v.effects || 0));
+      uiVol = Math.max(0, Math.min(1, +v.ui || 0));
+      if (fxGain && ctx) fxGain.gain.setTargetAtTime(effectsVol, ctx.currentTime, 0.02);
+      if (uiGain && ctx) uiGain.gain.setTargetAtTime(uiVol, ctx.currentTime, 0.02);
+    },
     eat(v) { tone(520 + 420 * v, 900 + 520 * v, 0.06, 'triangle', 0.16 + 0.18 * v); },
     kill() { tone(520, 170, 0.18, 'sawtooth', 0.42); tone(780, 240, 0.22, 'square', 0.2, 0.03); noise(0.2, 0.32, 900); },
     death() { tone(180, 48, 0.5, 'sawtooth', 0.4); noise(0.45, 0.3, 500); },
-    tier() { [392, 523, 659].forEach((f, i) => tone(f, f, 0.11, 'triangle', 0.26, i * 0.085)); },
-    click() { tone(340, 260, 0.04, 'square', 0.1); },
+    tier() { [392, 523, 659].forEach((f, i) => tone(f, f, 0.11, 'triangle', 0.26, i * 0.085, 'ui')); },
+    click() { tone(340, 260, 0.04, 'square', 0.1, 0, 'ui'); },
     boost
   };
 }
@@ -1960,6 +2714,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   const sfx = createSfx(store.get("exil.sound") !== "off");
   addEventListener("pointerdown", () => sfx.resume(), { once: true });
   addEventListener("keydown", () => sfx.resume(), { once: true });
+  Career.init({ mode: "online", sfx });
 
   /* ---------------- the memory block the renderers read ---------------- */
   const NS = 160, RING = 512, RMASK = RING - 1, MAXF = 8192, INTERP = 4; // INTERP: ticks behind the newest snapshot
@@ -2601,12 +3356,19 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
         addChat(name || "Player", text);
         break;
       }
-      case 10: { // kill feed: killer, victim (255 = the world edge)
+      case 10: { // kill: killer, victim, cause, tiers, masses, hit point (first 3 bytes are the old feed fields)
         const killer = d.getUint8(1), victim = d.getUint8(2);
-        const kn = killer === 255 ? "The edge" : nameOf(killer), vn = nameOf(victim);
-        if (killer === me) { feed(`You cut off ${vn}`); toast("CUT OFF"); sfx.kill(); }
-        else if (victim === me) feed(`${kn} cut you off`);
-        else feed(`${kn} ✂ ${vn}`);
+        const cause = d.byteLength > 3 ? d.getUint8(3) : 0;
+        const victimTier = d.byteLength > 4 ? d.getUint8(4) : (tier[victim] || 0);
+        const killerTier = d.byteLength > 5 ? d.getUint8(5) : (killer === 255 ? 0 : tier[killer] || 0);
+        const victimMass = d.byteLength >= 10 ? d.getUint32(6, true) : Math.round(mass[victim] || 0);
+        const killerMass = d.byteLength >= 14 ? d.getUint32(10, true) : (killer === 255 ? 0 : Math.round(mass[killer] || 0));
+        const hitX = d.byteLength >= 16 ? d.getInt16(14, true) : 0;
+        const hitY = d.byteLength >= 18 ? d.getInt16(16, true) : 0;
+        const victimColor = victim >= 0 && victim < NS && SKINS[skin[victim]] ? SKINS[skin[victim]][0] : "";
+        const info = Career.onKill({ killer, victim, cause, victimTier, victimMass, killerTier, killerMass, hitX, hitY, victimColor, names: nameOf, me });
+        if (victim === me && info && info.youDie) lastDeath = { killer: killer === 255 ? "The edge" : nameOf(killer), killerSkin: killer === 255 ? 0 : (skin[killer] || 0), killerTier, killerMass, cause };
+        if (info && info.hitStop) hitStopUntil = performance.now() + info.hitStop;
         break;
       }
       case 7:
@@ -2642,7 +3404,6 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   const nameEl = $("name"); nameEl.value = store.get("exil.name") ?? "";
   // One best and one career across online and offline (same origin, same browser).
   let best = Math.max(+(store.get("exil.best") ?? 0), +(store.get("exil.best.online") ?? 0));
-  const career = (() => { try { return JSON.parse(store.get("exil.career") || "{}") || {}; } catch { return {}; } })();
   // No nickname typed: a random name from the computer snakes' list, picked anew each game
   let autoName = BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)];
   const playerName = () => nameEl.value.trim() || autoName;
@@ -2650,21 +3411,24 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   let lastMassOn = -1, champId = -1;
 
   // this run's numbers, for the information sheet
-  const run = { t0: 0, peak: 0, rankBest: 0, rankNow: 0, total: 0, tier: -1 }; let lastRun = null, grabPending = false;
+  const run = { t0: 0, peak: 0, rankBest: 0, rankNow: 0, total: 0 }; let lastRun = null, grabPending = false;
+  let hitStopUntil = 0, deathSlowUntil = 0, lastDeath = null;
   function start() {
     if (!connected) return;
     releaseInputs(); sfx.click();
-    Object.assign(run, { t0: performance.now(), peak: 0, rankBest: 0, rankNow: 0, total: 0, tier: -1 }); localShot = null; touching = false; lastMassOn = -1;
+    hitStopUntil = deathSlowUntil = 0; lastDeath = null;
+    Object.assign(run, { t0: performance.now(), peak: 0, rankBest: 0, rankNow: 0, total: 0 }); localShot = null; touching = false; lastMassOn = -1;
     store.set("exil.name", nameEl.value.trim());
     if (!nameEl.value.trim()) autoName = BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)];
     join();
+    Career.startRun("online");
     state = "play"; document.body.classList.add("playing");
     $("menu").classList.add("hidden"); $("over").classList.add("hidden");
     closeTut();
     requestAnimationFrame(resize); // the HUD just appeared: the minimap ring may have moved
     nameEl.blur();
   }
-  function showMenu() { document.body.classList.remove("playing"); $("over").classList.add("hidden"); $("menu").classList.remove("hidden"); renderCareer(); requestAnimationFrame(() => { chatLog.scrollTop = chatLog.scrollHeight; }); }
+  function showMenu() { document.body.classList.remove("playing"); $("over").classList.add("hidden"); $("menu").classList.remove("hidden"); Career.renderMenu(); requestAnimationFrame(() => { chatLog.scrollTop = chatLog.scrollHeight; }); }
   function toMenu() {
     releaseInputs(); sfx.boost(false);
     if (APP) { if (params.get("home") === "1") appPost({ t: "home" }); return; }
@@ -2674,14 +3438,10 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   }
   function showOver(by) {
     releaseInputs();
-    $("by").innerHTML = by;
+    if (by) $("by").innerHTML = by;
     setTimeout(() => { if (state === "dead") { $("over").classList.remove("hidden"); document.body.classList.remove("playing"); } }, 900);
   }
   function closeTut() { const t = $("tut"); if (t) t.classList.add("hidden"); store.set("exil.seen", "1"); }
-  function renderCareer() {
-    const el = $("career"); if (!el) return;
-    el.textContent = career.runs ? `Best ${(career.best || 0).toLocaleString()} · ${career.runs} run${career.runs === 1 ? "" : "s"} · ${career.kills || 0} kill${(career.kills || 0) === 1 ? "" : "s"}` : "";
-  }
   function shareRun() {
     if (!lastRun) return;
     const d = lastRun, text = `${d.length.toLocaleString()} length · ${d.kills} kill${d.kills === 1 ? "" : "s"}${d.rankNow ? ` · #${d.rankNow} of ${d.total}` : ""} — exil-io online`;
@@ -2737,27 +3497,31 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     if (state !== "play") return;
     state = "dead";
     const len = Math.floor(m * 10), isBest = len > best;
-    sfx.death(); sfx.boost(false);
+    sfx.boost(false);
     if (isBest) { best = len; store.set("exil.best", best); }
     if (APP) appPost({ t: "death", len, kills: k, best });
     $("oLen").textContent = len; $("oKills").textContent = k; $("oBest").textContent = best; $("oBest").classList.toggle("new", isBest);
-    $("overTitle").textContent = "Run over";
     const secs = (performance.now() - run.t0) / 1000;
     $("runline").textContent = `${run.rankNow ? `Rank #${run.rankNow} of ${run.total} · ` : ""}${secs >= 60 ? `${Math.floor(secs / 60)} min ${Math.round(secs % 60)} s` : `${Math.round(secs)} s`}`;
-    career.runs = (career.runs || 0) + 1; career.kills = (career.kills || 0) + k;
-    career.best = Math.max(career.best || 0, len); career.seconds = (career.seconds || 0) + secs;
-    if (run.rankBest) career.rankBest = Math.min(career.rankBest || 1e9, run.rankBest);
-    store.set("exil.career", JSON.stringify(career)); renderCareer();
-    showOver(killer !== 255 ? `Cut off by <b>${esc(nameOf(killer))}</b>` : "You hit the edge of the world");
+    const cause = lastDeath ? lastDeath.cause : killer === 255 ? 2 : 0;
+    const killerName = killer !== 255 ? nameOf(killer) : cause === 4 ? "Admin" : "The edge";
+    const killerSkin = killer !== 255 ? (skin[killer] || 0) : 0;
+    const killerTier = killer !== 255 ? (tier[killer] || 0) : 0;
+    const killerMass = killer !== 255 ? (mass[killer] || 0) : 0;
+    Career.endRun({ mode: "online", length: len, rank: run.rankNow, players: run.total, durationMs: secs * 1000,
+      deathCause: ["CUT", "HEAD_ON", "EDGE", "RISK", "ADMIN"][cause] || "CUT", killerName, killerSkin, killerTier, killerMass });
+    deathSlowUntil = performance.now() + Career.fxSlowMo();
+    showOver("");
     if (localShot && performance.now() - localShot.t < 1500) deathShot.img = localShot.img; // already taken: no new copy
     lastRun = { name: playerName(), mode: "Online", daily: "", length: len, peak: Math.max(run.peak, len), best, kills: k, rankNow: run.rankNow, rankBest: run.rankBest,
-      total: run.total, killer: killer !== 255 ? nameOf(killer) : "The edge of the world", seconds: secs, colour: SKINS[skinSel][0],
+      total: run.total, killer: killerName, seconds: secs, colour: SKINS[skinSel][0],
       // for checking deaths: "Server's crash" means this screen never showed your head touching anything
       picture: localShot && performance.now() - localShot.t < 1500 ? "Your screen" : deathPose ? "Server's crash" : "After the crash",
       net: `Ping ${Math.round(rttMs)} ms · ahead ${Math.round(aheadNow * 1000 / 60)} ms` };
     grabPending = !(localShot && performance.now() - localShot.t < 1500); // else the next frame drawn is copied
   }
   $("play").onclick = () => start(); $("again").onclick = () => start();
+  $("revenge").onclick = () => start();
   $("toStart").onclick = toMenu;
   $("share").onclick = shareRun;
   $("sheet").onclick = () => { if (lastRun) downloadDeathSheet(lastRun); };
@@ -2920,8 +3684,8 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     sc.setTransform(LS, 0, 0, LS, 0, 0); sc.clearRect(0, 0, SLOT_W, SLOT_H);
     sc.textAlign = "center"; sc.textBaseline = "alphabetic";
     sc.shadowColor = "rgba(0,0,0,.6)"; sc.shadowBlur = 2.5; sc.shadowOffsetY = 0.5;
-    sc.font = `600 12px ${FONT}`; sc.fillStyle = s === champId ? "#ffd166" : "rgba(255,255,255,.92)";
     const name = (s === champId ? "★ " : "") + (human[s] ? (s === me ? playerName() : nameOf(s)) : nameOf(s));
+    sc.font = `600 12px ${FONT}`; sc.fillStyle = s === champId ? "#ffd166" : Career.isRevenge(name, skin[s]) ? "#ff7a7a" : "rgba(255,255,255,.92)";
     if (human[s]) {
       sc.fillText(name, SLOT_W / 2, SLOT_H - 6);
     } else {
@@ -3023,10 +3787,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     $("rank").textContent = board.rank || "–";
     $("total").textContent = board.alive;
     $("kills").textContent = kills[me];
-    const t = mass[me] >= 15000 ? 4 : mass[me] >= 5000 ? 3 : mass[me] >= 1000 ? 2 : mass[me] >= 200 ? 1 : 0;
-    if (run.tier >= 0 && t > run.tier) { sfx.tier(); toast(`LV ${t + 1} · ${TIERS[t]}`); }
-    run.tier = t;
-    $("tier").textContent = `LV ${t + 1} · ${TIERS[t]}`;
+    Career.renderHud();
   }
 
   /* ---------------- per-frame: interpolate, cull, fill the GPU block ---------------- */
@@ -3128,7 +3889,13 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     for (let s = 0; s < NS; s++) {
       const h = hist[s];
       shown[s] = alive[s] && h.length ? 1 : 0;
-      if (!shown[s]) { seenR[s] = 0; offX[s] = offY[s] = 0; wasEx[s] = 0; fT[s] = -1; haSok[s] = 0; continue; }
+      if (!shown[s]) {
+        // Your own slot can be missing from a snapshot (the server may drop you at the
+        // same moment you die). Your live head is still the local prediction, so keep
+        // hx/hy/ha on it: localHit and the self read must not see a skipped 0,0 slot.
+        if (s === me && pred.on) { hx[s] = pred.x; hy[s] = pred.y; ha[s] = pred.a; }
+        seenR[s] = 0; offX[s] = offY[s] = 0; wasEx[s] = 0; fT[s] = -1; haSok[s] = 0; continue;
+      }
       const L = h[h.length - 1];
       let x, y, ex = 0, tau = rt, evx = 0, evy = 0, predicted = false; // tau: the moment drawn; ev: its velocity there (per step)
       const ahead = s === me ? 0 : aheadNow;
@@ -3188,6 +3955,19 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     }
   }
   const TXY = (s, j) => { const i = (s * RING + ((pcOf[s] - 1 - j) >>> 0 & RMASK)) * 2; return [trail[i] * 0.5, trail[i + 1] * 0.5]; };
+  Career.setDanger(() => {
+    if (me < 0 || !alive[me]) return false;
+    const d = (Career.config && Career.config.danger) || {};
+    const ratio = +d.massRatio || 0.4, headD = +d.head || 320, bodyD = +d.body || 220;
+    const pm = mass[me], px = hx[me], py = hy[me];
+    for (let s = 0; s < NS; s++) {
+      if (s === me || !alive[s] || mass[s] < pm * ratio) continue;
+      if ((hx[s] - px) ** 2 + (hy[s] - py) ** 2 < headD * headD) return true;
+      const n = segN[s], r2 = bodyD * bodyD;
+      for (let j = 0; j < n; j++) { const [x, y] = TXY(s, j); if ((x - px) ** 2 + (y - py) ** 2 < r2) return true; }
+    }
+    return false;
+  });
   function renderPrep(cx, cy, hw, hh, px) { // port of the offline renderPrep (sim.c)
     let nvis = 0, maxK = 0;
     for (let o = 0; o <= NS; o++) {
@@ -3266,6 +4046,8 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     const playing = state === "play";
     if (!playing && now - last < 30) return; // menu / game over: ~30 fps is plenty
     const dt = Math.min((now - last) / 1000, 0.25); last = now;
+    if (playing && now < hitStopUntil) return; // hit-stop: hold the last drawn frame
+    const sdt = state === "dead" && now < deathSlowUntil ? dt * 0.35 : dt;
     if (playing) {
       // Keys steer relative to where your snake is heading NOW (the prediction): aim a little to
       // that side (it turns at its own top speed) or straight ahead. An aim that ran on by
@@ -3292,9 +4074,9 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
         const l = hist[me][hist[me].length - 1];
         predStart(l.x, l.y, l.a, l.t);
       }
-      predApply(dt); predStep();
+      predApply(sdt); predStep();
     }
-    lastRt = rt; interp(rt, dt);
+    lastRt = rt; interp(rt, sdt);
     if (playing && me >= 0 && alive[me]) {
       if (lastMassOn >= 0 && mass[me] > lastMassOn + 0.01) sfx.eat(Math.min(1, (mass[me] - lastMassOn) / 5));
       lastMassOn = mass[me];
@@ -3307,7 +4089,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     if (playing && me >= 0 && shown[me]) { tx = hx[me]; ty = hy[me]; tH = 560 + (radius(mass[me]) - 12) * 18; }
     else if (state === "dead") tH = camH * (1 + 0.12 * dt);
     else if (shown[spectate]) { tx = hx[spectate]; ty = hy[spectate]; tH = 900; }
-    const kp = 1 - Math.exp(-dt * (playing ? 14 : 2.5)), kz = 1 - Math.exp(-dt * 2);
+    const kp = 1 - Math.exp(-sdt * (playing ? 14 : 2.5)), kz = 1 - Math.exp(-sdt * 2);
     if (Math.hypot(tx - camX, ty - camY) > 3000) { camX = tx; camY = ty; } // first frame / respawn: jump
     camX += (tx - camX) * kp; camY += (ty - camY) * kp; camH += (tH - camH) * kz;
     const hh = camH, hw = camH * vw / vh, px = hh * 2 / vh;
@@ -3353,14 +4135,14 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   const markSnd = () => { if (!sndEl) return; const on = store.get("exil.sound") !== "off"; for (const b of sndEl.querySelectorAll("button")) b.setAttribute("aria-pressed", String((b.dataset.s === "on") === on)); };
   if (sndEl) for (const b of sndEl.querySelectorAll("button")) b.onclick = () => { const on = b.dataset.s === "on"; store.set("exil.sound", on ? "on" : "off"); sfx.setEnabled(on); markSnd(); if (on) sfx.click(); };
   markSnd();
-  renderCareer();
+  Career.renderMenu();
   if (!APP && !store.get("exil.seen") && params.get("tut") !== "0") $("tut").classList.remove("hidden");
   $("tutOk").onclick = () => { store.set("exil.seen", "1"); closeTut(); sfx.click(); };
   resize();
   connect();
   window.__exil = { renderer: () => R.name, get device() { return R.device; }, state: () => ({ connected, me, state, foodHigh, alive: [...alive].reduce((a, b) => a + b, 0) }),
-                      dbg: () => ({ me, hx, hy, ha, shown, trail, hdrF, hdrU, frameOut, pcOf, segN, mass, RING, interpT, estTick, hist, ahead: aheadNow, touching, board, mini: miniList, WR, newest: Math.max(...hist.map((h) => h.length ? h[h.length - 1].t : 0)), rt: lastRt }), // drawn state, for tests
-                      head: () => (me >= 0 ? { x: hx[me], y: hy[me], a: ha[me], pred: pred.on, err: pred.err } : null) };
+                      dbg: () => ({ me, hx, hy, ha, shown, trail, hdrF, hdrU, frameOut, pcOf, segN, mass, human, RING, interpT, estTick, hist, ahead: aheadNow, touching, board, mini: miniList, WR, newest: Math.max(...hist.map((h) => h.length ? h[h.length - 1].t : 0)), rt: lastRt }), // drawn state, for tests
+                      head: () => (me >= 0 && (shown[me] || pred.on) ? { x: hx[me], y: hy[me], a: ha[me], pred: pred.on, err: pred.err } : null) };
   if (APP) window.exilApp = { again: () => start(), home: () => toMenu(),
     setName: (n) => { nameEl.value = String(n || "").slice(0, 16); },
     setSkin: (i) => pickSkin(Math.max(0, Math.min(127, parseInt(i, 10) || 0))),

@@ -479,12 +479,18 @@ static void spawnSnake(i32 s, float mass, i32 skin) {
   syncBody(s);
 }
 
-/* Kills that involve a human, for the page's kill feed: (killer | victim << 8). */
-static u32 kev[64]; static i32 nkev;
+/* Kills that involve a human, for the page's feed, banner, effects and career XP. */
+enum { CAUSE_CUT = 0, CAUSE_HEAD_ON = 1, CAUSE_EDGE = 2, CAUSE_RISK = 3, CAUSE_ADMIN = 4, CAUSE_RESPAWN = 5 };
+typedef struct { i32 killer, victim, cause, victimTier, victimMass, killerTier, killerMass, hitX, hitY; } KillEv;
+static KillEv kev[64]; static i32 nkev;
 
-static void killSnake(i32 s, i32 killer) {
+static void killSnake(i32 s, i32 killer, i32 cause) {
   Snake *k = &S[s];
   if (!k->alive || godS[s]) return; /* a god-mode admin cannot die */
+  i32 victimTier = k->tier, victimMass = (i32)k->mass;
+  i32 killerTier = killer >= 0 ? S[killer].tier : -1;
+  i32 killerMass = killer >= 0 ? (i32)S[killer].mass : 0;
+  i32 hitX = (i32)k->hx, hitY = (i32)k->hy;
   k->alive = 0;
   unlinkBody(s);
   if (k->near) {
@@ -494,9 +500,18 @@ static void killSnake(i32 s, i32 killer) {
     deathX = TX(s, k->n / 3); deathY = TY(s, k->n / 3); deathTick = tick;
   }
   if (killer >= 0) S[killer].kills++;
-  if (killer >= 0 && (human[s] || human[killer]) && nkev < 64) kev[nkev++] = ((u32)killer & 255u) | ((u32)s << 8);
+  if (nkev < 64 && (human[s] || (killer >= 0 && human[killer])))
+    kev[nkev++] = (KillEv){killer, s, cause, victimTier, victimMass, killerTier, killerMass, hitX, hitY};
   if (human[s]) killedBy[s] = killer;
   k->respawnT = 1.5f + frand() * 3.f;
+}
+
+/* Was this a head-on? Both heads within (r1+r2)*1.1 at the moment of the kill. */
+static i32 causeFor(i32 victim, i32 killer) {
+  if (killer < 0) return CAUSE_CUT;
+  float dx = S[victim].hx - S[killer].hx, dy = S[victim].hy - S[killer].hy;
+  float r = (S[victim].r + S[killer].r) * 1.1f;
+  return dx * dx + dy * dy <= r * r ? CAUSE_HEAD_ON : CAUSE_CUT;
 }
 
 static void moveSnake(i32 s, float dt) {
@@ -902,7 +917,7 @@ static void farThink(i32 s, float dt) {
   k->tang = atan2f_(k->ty - k->hy, k->tx - k->hx);
   /* one model for every tier: the same small background growth and risk */
   if (k->mass < MASS_MAX) k->mass += T_GROW * dt;
-  if (frand() < T_RISK * dt) killSnake(s, -1);
+  if (frand() < T_RISK * dt) killSnake(s, -1, CAUSE_RISK);
 }
 
 static void spawnBot(i32 s) {
@@ -943,6 +958,7 @@ static void publish(void) {
 
 /* ---------- simulation step ---------- */
 static i32 deaths[MAXS * 2];
+static i32 dcause[MAXS]; /* cause of each (victim, killer) pair in deaths */
 
 /* one focus per living human: its view, sized exactly like the offline camera;
    plus the snake the menu is showing, while anyone is on the menu */
@@ -998,7 +1014,10 @@ static void step(float dt) {
       }
     }
     if (human[s] && h == -2) { poseX[s] = S[s].hx; poseY[s] = S[s].hy; poseT[s] = tick; } /* the edge: no grace, the crash is now */
-    if (h != -1) { deaths[nd++] = s; deaths[nd++] = h; }
+    if (h != -1) {
+      dcause[nd / 2] = h == -2 ? CAUSE_EDGE : (h >= 0 ? causeFor(s, h) : CAUSE_CUT);
+      deaths[nd++] = s; deaths[nd++] = h;
+    }
   }
   /* A rescued player's snake moved: a snake that hit its old position is checked again. */
   if (anyRescue) {
@@ -1006,6 +1025,7 @@ static void step(float dt) {
     for (i32 i = 0; i < nd; i += 2) {
       i32 v = deaths[i], kl = deaths[i + 1];
       if (kl >= 0 && rescued[kl] && hitTest(v) == -1) continue; /* what it hit is no longer there */
+      if (m != i) dcause[m / 2] = dcause[i / 2];
       deaths[m++] = v; deaths[m++] = kl;
     }
     nd = m;
@@ -1013,8 +1033,11 @@ static void step(float dt) {
   /* A player waiting for a late turn whose crash was mutual (the other snake dies from
      hitting the player in this same step, e.g. head-on) gets no grace: both die, as offline. */
   for (i32 s = 0; s < NS; s++) if (human[s] && pendT[s] == 2 && S[s].alive)
-    for (i32 i = 0; i < nd; i += 2) if (deaths[i] == pendK[s] && deaths[i + 1] == s) { deaths[nd++] = s; deaths[nd++] = pendK[s]; pendT[s] = 0; break; }
-  for (i32 i = 0; i < nd; i += 2) killSnake(deaths[i], deaths[i + 1] >= 0 ? deaths[i + 1] : -1);
+    for (i32 i = 0; i < nd; i += 2) if (deaths[i] == pendK[s] && deaths[i + 1] == s) {
+      dcause[nd / 2] = causeFor(s, pendK[s]); deaths[nd++] = s; deaths[nd++] = pendK[s]; pendT[s] = 0; break;
+    }
+  for (i32 i = 0; i < nd; i += 2)
+    killSnake(deaths[i], deaths[i + 1] >= 0 ? deaths[i + 1] : -1, dcause[i / 2]);
 
   for (i32 s = 0; s < NS; s++) if (S[s].alive && S[s].near) eat(s, dt);
   predictHeads();
@@ -1060,7 +1083,8 @@ i32 sim_add_human(void) {
 }
 void sim_remove_human(i32 s) {
   if (s < 0 || s >= MAXS || !human[s]) return;
-  killSnake(s, -1); human[s] = 0; /* leaves food behind, like any death */
+  human[s] = 0; /* leaving is not a death: no feed, banner, effects or career XP */
+  killSnake(s, -1, CAUSE_RESPAWN); /* still leaves food behind, like any death */
 }
 /* (Re)spawn a player's snake on the outer rim, like offline. */
 void sim_spawn_human(i32 s, i32 skin) {
@@ -1093,7 +1117,7 @@ void sim_set_aspect(i32 s, float a) { if (s >= 0 && s < MAXS) aspect[s] = a < 0.
 /* Fixed 60 Hz steps, driven by server.js. */
 void sim_step(void) { step(DT); }
 u32 sim_tick(void) { return tick; }
-u32 *sim_kill_events(void) { return kev; }
+KillEv *sim_kill_events(void) { return kev; }
 i32 sim_kill_count(void) { return nkev; }
 void sim_kill_clear(void) { nkev = 0; }
 
@@ -1133,7 +1157,7 @@ void sim_set_mass(i32 s, float m) {
 void sim_kill_snake(i32 s) { /* admin kill: also drops god mode so it really dies */
   if (s < 0 || s >= MAXS) return;
   godS[s] = 0;
-  killSnake(s, -1);
+  killSnake(s, -1, CAUSE_ADMIN);
 }
 void sim_food_burst(i32 s, i32 n) {
   if (s < 0 || s >= MAXS || !S[s].alive) return;
