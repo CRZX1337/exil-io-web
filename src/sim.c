@@ -11,8 +11,8 @@
  *    one segment spacing, so movement is O(1) per snake. Segments are the trail
  *    sampled at equal arc length (the GPU does the sampling).
  *  - Detail only where the player looks: snakes near the camera get collisions,
- *    eating and real AI; the rest move at quarter rate and live or die by a
- *    per-tier statistical model. Food and the collision/AI maps exist only
+ *    eating and real AI; the rest move at quarter rate and live or die by one
+ *    shared statistical model. Food and the collision/AI maps exist only
  *    around the camera, so cost does not grow with the map.
  *  - Body grid and food grid are exact: a trail point is linked into its cell
  *    when the head lays it and unlinked the moment it leaves the tail (or the
@@ -92,7 +92,7 @@ typedef struct {
   float dcx, dcy; /* heading as a unit vector (no trig per step) */
   i32 n, alive, boost, wantBoost, skin, kills, target, tier, near, orbit, seen; /* seen: drawn last frame */
   i32 mid;   /* drawn to the middle (see midBound): decided at spawn, likelier the higher its level */
-  float rushT, inv; /* inv: spawn protection, seconds */
+  float rushT, inv, blunderT; /* inv: spawn protection; blunderT: a human-like mistake is running */
   u32 pc; /* trail points pushed so far (monotonic across lives) */
   u32 tail; /* oldest trail point linked into the body grid: [tail, pc) are linked */
   float phx, phy; u32 ppc; /* state before the last fixed step (render interpolation) */
@@ -132,16 +132,13 @@ static float foodR(void) { return focR * 1.25f; } /* food exists inside this dis
 static const i32 T_EVERY[5] = {4, 2, 2, 1, 1};                    /* think every N steps */
 static const float T_LOOK[5] = {0.6f, 1.f, 1.2f, 1.45f, 1.8f};    /* probe reach */
 static const float T_AGGR[5] = {0.f, 0.25f, 0.6f, 1.f, 0.25f};    /* hunting appetite (legends survive by staying calm) */
-static const float T_NOISE[5] = {0.35f, 0.12f, 0.04f, 0.f, 0.f};  /* steering sloppiness */
-/* The "dumb equation" used out of the player's view: growth and death odds by tier */
-static const float T_GROW[5] = {0.05f, 0.3f, 1.3f, 4.5f, 24.f};   /* mass/s */
-static const float T_RISK[5] = {1.f / 35, 1.f / 90, 1.f / 400, 1.f / 6000, 0.f}; /* deaths/s */
-/* The legend tier is the top of the ladder: it spawns at 15 000-27 000 mass
-   (150 000-270 000 on screen) and grows to 30 000 (300 000). A kill pays about
-   40% of its mass, so two or three big kills can put a player near the top. */
-static const float T_CAP[5] = {150.f, 450.f, 1800.f, 6000.f, 30000.f};
-static const float T_MASS0[5] = {10.f, 10.f, 30.f, 120.f, 15000.f}; /* spawn mass: base */
-static const float T_MASS[5] = {40.f, 150.f, 450.f, 1200.f, 12000.f}; /*   + spread */
+static const float T_NOISE[5] = {0.20f, 0.13f, 0.08f, 0.05f, 0.03f}; /* steering sloppiness: every tier makes mistakes */
+/* A short human-like mistake, chance per second while near the player. */
+static const float T_BLUNDER[5] = {0.20f, 0.14f, 0.10f, 0.06f, 0.04f};
+/* One out-of-view model for every tier: the same small drift and risk, no tier bonus. */
+static const float T_GROW = 0.3f;        /* mass/s far from the player */
+static const float T_RISK = 1.f / 600.f; /* deaths/s far from the player */
+#define MASS_MAX 30000.f
 #define RADIUS_MAX 68.f
 
 /* cos/sin of k*spread for k = -half..half (steering candidates), filled in init() */
@@ -370,14 +367,14 @@ static void randomRing(float r0, float r1, float *x, float *y) {
 /* The middle (the centre zone on the minimap, 35% of the world radius) belongs to big
    snakes: from MID_MASS (length 5000 on screen: length = mass x 10), some of them (a
    toss at spawn, k->mid; likelier the higher the level, MID_CHANCE) are drawn to it.
-   Elites and legends are drawn to it at any size, and those start in it: outside the
-   middle they are a rare sight, as their rarity suggests. The rest, and all smaller snakes, wander with no
-   pull toward or away from it, so they can still pass through. Nothing else spawns in it. */
+   Every tier starts small and earns that size; no tier starts in the middle or gets
+   drawn there before it is big enough. Smaller snakes wander with no pull toward or
+   away from it, so they can still pass through. Nothing else spawns in it. */
 #define MID_MASS 500.f
 /* chance a bot is drawn to the middle, by level: rookie, casual, hunter, elite, legend */
 static const float MID_CHANCE[5] = {0.15f, 0.35f, 0.6f, 0.93f, 0.98f};
-/* drawn to the middle now: big enough, or an elite or legend at any size */
-static i32 midBound(const Snake *k) { return k->mid && (k->mass >= MID_MASS || k->tier >= 3); }
+/* drawn to the middle only when big enough: no tier gets a free pass */
+static i32 midBound(const Snake *k) { return k->mid && k->mass >= MID_MASS; }
 static void homePoint(const Snake *k, float *x, float *y) {
   if (midBound(k)) { randomDisk(WR * 0.35f, x, y); return; }
   /* Everyone else wanders: a point 1500-4000 away in a random direction, inside the world.
@@ -433,16 +430,19 @@ static void spawnSnake(i32 s, float mass, i32 skin) {
   i32 mid = bot && frand() < MID_CHANCE[S[s].tier]; /* (spawnBot sets the level first) */
   Snake *k = &S[s];
   float x = 0, y = 0, bx = 0, by = 0, bc = -1.f, ba = 0.f, len = (float)segsFor(mass) * radiusFor(mass) * 0.42f;
+  if (bot) { /* guaranteed fallback: the outer bot ring, opposite the camera, is always off screen */
+    ba = atan2f_(-focY, -focX) + (frand() - 0.5f) * 2.4f;
+    bx = cosf_(ba) * WR * 0.88f; by = sinf_(ba) * WR * 0.88f;
+  }
   for (i32 t = 0; t < 40; t++) { /* the first spot at least SPAWN_GAP from everyone, else the roomiest tried */
     if (!bot) randomRing(WR * 0.72f, WR * 0.86f, &x, &y); /* player: outer rim */
     else if (warm > 0) { /* just outside the new player's view: swims in within seconds */
       float a = frand() * TAU, d = 2600.f + frand() * 800.f;
       x = focX + cosf_(a) * d; y = focY + sinf_(a) * d;
     }
-    else if (mid && S[s].tier >= 3) randomRing(WR * 0.08f, WR * 0.33f, &x, &y); /* elites and legends bound for the middle start in it */
-    else randomRing(WR * 0.4f, WR * 0.88f, &x, &y);     /* bots: anywhere but the middle */
+    else randomRing(WR * 0.4f, WR * 0.88f, &x, &y);     /* bots: anywhere but the middle, like a normal spawn */
     float dx = x - focX, dy = y - focY;
-    if (bot && t < 30 && dx * dx + dy * dy < (focR + 300.f) * (focR + 300.f)) continue; /* never pop in on screen */
+    if (bot && dx * dx + dy * dy < (focR + 300.f) * (focR + 300.f)) continue; /* never pop in on screen */
     float a = frand() * TAU - PI, c = spawnFit(s, x, y, cosf_(a), sinf_(a), len); /* the head, and the body behind it */
     if (c > bc) { bc = c; bx = x; by = y; ba = a; }
     if (c >= SPAWN_GAP) break;
@@ -452,8 +452,8 @@ static void spawnSnake(i32 s, float mass, i32 skin) {
   k->ang = k->tang = ba; k->dcx = cosf_(k->ang); k->dcy = sinf_(k->ang);
   k->mass = mass; k->r = radiusFor(mass); k->spacing = k->r * 0.42f; k->n = segsFor(mass);
   k->skin = skin; k->kills = 0; k->boost = k->wantBoost = 0; k->mid = mid;
-  k->inv = s == 0 ? 2.5f : 0.f;
-  k->dropT = k->dropMass = 0; k->aiT = 0; k->huntT = 0; k->target = -1; k->near = 1; k->rushT = 0; k->orbit = 1;
+  k->inv = 2.5f; /* the same spawn shield as the player */
+  k->dropT = k->dropMass = 0; k->aiT = 0; k->huntT = 0; k->target = -1; k->near = 1; k->rushT = 0; k->blunderT = 0; k->orbit = 1;
   k->tx = x; k->ty = y; k->hx = x; k->hy = y;
   /* lay a full ring of trail behind the head; pc keeps counting so nodes from a
      previous life can never look valid again */
@@ -586,6 +586,7 @@ static void eat(i32 s, float dt) {
         if (nc != fCell[i]) { foodUnlink(i); foodLink(i, nc); }
       }
     }
+  if (k->mass > MASS_MAX) k->mass = MASS_MAX; /* one cap for every snake; the top is earned, not spawned */
 }
 
 /* ---------- bot brain ---------- */
@@ -640,6 +641,8 @@ static void botThink(i32 s, float dt) {
   float hx = k->hx, hy = k->hy;
   i32 tier = k->tier;
   k->aiT -= dt; k->rushT -= dt;
+  k->blunderT -= dt;
+  if (k->blunderT > 0.f) { k->huntT = 0; k->rushT = 0; k->target = -1; }
 
   if (k->huntT > 0) {
     k->huntT -= dt;
@@ -659,7 +662,7 @@ static void botThink(i32 s, float dt) {
       }
     }
   }
-  if (k->huntT <= 0 && k->aiT <= 0) {
+  if (k->blunderT <= 0.f && k->huntT <= 0 && k->aiT <= 0) {
     k->aiT = 0.25f + frand() * 0.5f;
     k->target = -1;
     float ddx = deathX - hx, ddy = deathY - hy;
@@ -695,6 +698,13 @@ static void botThink(i32 s, float dt) {
         }
       if (bestScore == 0) homePoint(k, &k->tx, &k->ty);
     }
+  }
+  if (k->blunderT <= 0.f && frand() < T_BLUNDER[tier] * dt) {
+    /* a human-like mistake: pick a wrong goal for a moment and sometimes boost */
+    float a = frand() * TAU, d = 180.f + frand() * 520.f;
+    k->tx = hx + cosf_(a) * d; k->ty = hy + sinf_(a) * d;
+    k->blunderT = 0.35f + frand() * 0.55f;
+    k->huntT = 0; k->rushT = 0; k->target = -1;
   }
 
   /* Steering. Candidate headings are the current heading rotated by multiples of
@@ -751,21 +761,22 @@ static void botThink(i32 s, float dt) {
       (tier >= 2 && k->rushT > 0 && k->mass > 60.f && bestCost < 20.f) ||                        /* vulture */
       (tier >= 3 && bestCost >= 100.f && room > k->r && k->mass > 40.f) ||                    /* escape through a real gap */
       (tier == 1 && bestCost >= 100.f && k->mass > 40.f && frand() < 0.05f);
+  if (k->blunderT > 0.f) k->wantBoost = k->mass > 20.f && k->blunderT > 0.15f;
 }
 
 /* Far from the player: steer to a home point, grow and die statistically. */
 static void farThink(i32 s, float dt) {
   Snake *k = &S[s];
-  k->wantBoost = 0; k->huntT = 0;
+  k->wantBoost = 0; k->huntT = 0; k->blunderT = 0;
   float dx = k->tx - k->hx, dy = k->ty - k->hy;
   if ((k->aiT -= dt) <= 0 || dx * dx + dy * dy < 150.f * 150.f || k->hx * k->hx + k->hy * k->hy > WR * WR * 0.8f) {
     homePoint(k, &k->tx, &k->ty);
     k->aiT = 3.f + frand() * 5.f;
   }
   k->tang = atan2f_(k->ty - k->hy, k->tx - k->hx);
-  /* the "dumb equation": growth and death odds by tier */
-  if (k->mass < T_CAP[k->tier]) k->mass += T_GROW[k->tier] * dt;
-  if (frand() < T_RISK[k->tier] * dt) killSnake(s, -1);
+  /* one model for every tier: the same small background growth and risk */
+  if (k->mass < MASS_MAX) k->mass += T_GROW * dt;
+  if (frand() < T_RISK * dt) killSnake(s, -1);
 }
 
 /* Difficulty: 0 relaxed, 1 normal, 2 brutal. It changes the level mix of new bots
@@ -774,7 +785,7 @@ static i32 diff = 1;
 EXPORT("setDifficulty") void setDifficulty(i32 d) { diff = d < 0 ? 0 : d > 2 ? 2 : d; }
 
 static void spawnBot(i32 s) {
-  float r = frand(), t = frand();
+  float r = frand();
   i32 legends = 0;
   for (i32 o = 1; o < NS; o++) legends += S[o].alive && S[o].tier == LEGEND;
   /* normal: rookie 30%, casual 28%, hunter 20%, elite 12%, legend 10% (at most 6 alive) */
@@ -785,7 +796,7 @@ static void spawnBot(i32 s) {
   i32 maxLeg = diff == 0 ? 1 : diff == 2 ? 10 : 6;
   if (tier == LEGEND && legends >= maxLeg) tier = 3;
   S[s].tier = tier;
-  spawnSnake(s, T_MASS0[tier] + t * t * T_MASS[tier], tier == LEGEND ? 11 : (i32)(rnd() % 11));
+  spawnSnake(s, 16.f, (i32)(rnd() % 11)); /* every bot starts at the player's mass; the tier is only the brain */
 }
 
 /* Food only exists around the player: keep a steady density inside the food

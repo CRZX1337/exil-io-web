@@ -7,7 +7,7 @@ A free, open-source slither.io-style snake game for the browser: a WebAssembly s
 with WebGPU and WebGL 2 rendering. Play online at <https://crzx.space/exil-io/>, or download
 it as a single offline file.
 
-- **AI bots at five levels:** Rookie, Casual, Hunter, Elite and Legend. The biggest legends grow to **300,000 length** — killing one can make you huge.
+- **AI bots at five levels:** Rookie, Casual, Hunter, Elite and Legend. Every bot starts at 16 and grows by eating and cutting off others; far from the view one small shared drift applies to every tier, so no tier starts bigger. The best can reach **300,000 length** — killing one can make you huge.
 - **A minimap** showing where the other snakes are.
 - **Fast:** a WebAssembly simulation and WebGPU rendering (with WebGL 2 as a backup), so it runs smoothly even on older machines and doesn't hog resources.
 - **Mouse, keyboard and touch controls.**
@@ -30,10 +30,10 @@ The online version uses the same rules and bots. A server runs the world (the of
 On the menu you can also pick Quality (Sharp / Balanced / Fast: caps the pixel density at 2× / 1.25× / 1×), Renderer (Auto / WebGPU / WebGL) and, offline, the difficulty. `?renderer=webgl` in the address forces WebGL. The gear button holds the graphics, sound and difficulty options so the start page stays short.
 
 ## The game
-- **Tiers:** bots from Rookie to Legend differ in how far they look ahead, how cleanly they steer, and how much they hunt. Hunters and above predict other heads and swoop on fresh kills. Legends start large and keep growing; the top snakes reach 300,000 length (mass 30,000).
+- **Tiers:** bots from Rookie to Legend differ in how far they look ahead, how cleanly they steer, how much they hunt and how often they make a mistake. Every tier starts at 16 and grows by eating and cutting off others; far from the view a small shared drift applies to every tier, never a tier bonus. The top snakes reach 300,000 length (mass 30,000) only after a long run.
 - **Map:** the player spawns on the outer rim; big snakes gather in the centre. The whole world wraps around the one snake you control. Two bots spawn near a fresh offline run, so the first seconds have food and danger.
 - **Spawn shield:** 2.5 seconds of protection after a spawn. Boosting costs length and works from the first second (start mass 16).
-- **Difficulty (offline):** Relaxed, Normal and Brutal change how hard the bots steer, hunt and grow. Online uses the server's normal balance.
+- **Difficulty (offline):** Relaxed, Normal and Brutal change the mix of bot levels you meet. Online uses the server's normal balance.
 - **Daily arena (offline):** the same seed for everyone on a given day, with its own best value. Starting a daily run restarts the world with that seed.
 - **Feedback:** the kill feed names who cut off whom, the death screen shows the run's length, kills, best and the snake that ended it, and a share button copies a result line. Champions carry a ★ in the leaderboard and labels.
 
@@ -43,7 +43,7 @@ Each frame, JavaScript makes one **WebAssembly call*, and then **one upload* of 
 **Simulation** (`src/sim.c`, C compiled with clang to a ~33 KB WebAssembly module; no libc, no malloc, all memory static):
 - Fixed 60 Hz steps with interpolated rendering, so the game plays the same at any refresh rate.
 - Bodies never move. Each snake is a ring buffer of its head's trail in 16-bit fixed point, so movement is O(1) per snake.
-- Snakes near the camera get collisions, eating and full AI. The rest move at quarter rate and live or die by a per-tier formula that runs every 16 steps. Food and the collision maps exist only around the camera, so cost does not grow with the map.
+- Snakes near the camera get collisions, eating and full AI. The rest move at quarter rate, drift slowly and live or die by one shared formula that runs every 16 steps. Food and the collision maps exist only around the camera, so cost does not grow with the map.
 - Incremental spatial hash, and efficient bot steering candidate headings come from precomputed rotation tables (no trig). The goal direction is tried first, and the search stops at the first safe heading. Danger checks read a byte map of which snake is in which cell.
 - Food pellets use small amounts of resources. Pellets are 8-byte records in exactly the layout the GPU reads. The array is uploaded while the vertex shader skips empty and off-screen slots. The array is compacted during the regular rebuild.
 
