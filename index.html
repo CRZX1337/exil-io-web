@@ -21,9 +21,16 @@
 <meta property="og:title" content="exil-io – open-source slither.io-style snake game, play now">
 <meta property="og:description" content="Eat, grow and cut off other players and 60 AI snakes, from Rookie to Legend. Free, open source, instant in your browser, and light enough for any device.">
 <meta property="og:site_name" content="exil-io">
-<meta name="twitter:card" content="summary">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="exil-io – open-source slither.io-style snake game, play now">
 <meta name="twitter:description" content="Eat, grow and cut off other players and 60 AI snakes, from Rookie to Legend. Free, open source, instant in your browser, and light enough for any device.">
+<meta name="twitter:image" content="https://crzx.space/exil-io/og.png">
+<meta property="og:image" content="https://crzx.space/exil-io/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='11' fill='%230a0612'/%3E%3Cpath d='M24 8a16 16 0 1 1-13.9 8' fill='none' stroke='%23ff3d81' stroke-width='7' stroke-linecap='round'/%3E%3Ccircle cx='14.8' cy='10.9' r='5.8' fill='%23ffa14a'/%3E%3C/svg%3E">
 <!-- structured data: lets search engines show it as a game -->
 <script type="application/ld+json">
@@ -582,17 +589,49 @@ body.app #toStart[hidden] { display: none; }
 #admin .by.bad, #adminLock .by.bad { color: #ff9aa9; }
 #admin h2, #adminLock h2 { margin: 0 0 4px; font-size: 22px; }
 #adminPw { width: 100%; margin: 8px 0 12px; }
+  /* --- 2026: feel, feed, onboarding, settings --- */
+  .feed { position: fixed; top: max(14px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 8; display: flex; flex-direction: column; gap: 5px; pointer-events: none; width: min(420px, 86vw); }
+  .feed .fe { font: 600 12.5px/1.4 Inter, system-ui, sans-serif; color: #f3e9ff; background: rgba(10,6,18,.78); border: 1px solid rgba(255,255,255,.1); border-radius: 10px; padding: 7px 11px; text-align: center; box-shadow: 0 8px 30px rgba(0,0,0,.35); transition: opacity .35s, transform .35s; }
+  .feed .fe.out { opacity: 0; transform: translateY(-6px); }
+  .toast { position: fixed; left: 50%; top: 38%; transform: translate(-50%,-50%) scale(.9); z-index: 9; padding: 12px 22px; border-radius: 14px; font: 800 22px/1 'Bricolage Grotesque', system-ui, sans-serif; letter-spacing: .06em; color: #1a0710; background: linear-gradient(90deg,#ffd166,#ff8a3d); box-shadow: 0 18px 50px rgba(255,90,60,.4); opacity: 0; pointer-events: none; transition: opacity .18s, transform .18s; }
+  .toast.on { opacity: 1; transform: translate(-50%,-50%) scale(1); }
+  #stats .tier { font: 700 10px/1.2 Inter, system-ui, sans-serif; letter-spacing: .14em; color: #ffd166; margin-top: 5px; text-transform: uppercase; }
+  .career { margin: -8px 0 4px; font: 600 12px/1.4 Inter, system-ui, sans-serif; color: var(--dim); text-align: center; }
+  .career:empty { display: none; }
+  .advBtn { width: 100%; min-height: 40px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255,255,255,.05); color: var(--text); font: 600 13px/1 inherit; cursor: pointer; }
+  .advBtn:hover { background: rgba(255,255,255,.1); }
+  .adv { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
+  .adv[hidden] { display: none; }
+  #tut { z-index: 30; background: rgba(4,2,8,.72); transition: none; }
+  #tut:not(.hidden) { z-index: 100; background: rgba(4,2,8,.78) !important; opacity: 1 !important; visibility: visible !important; transition: none !important; }
+  .tut { max-width: 470px; text-align: left; animation: none !important; }
+  #tut:not(.hidden) .card { position: relative; z-index: 1; background: #130c1e !important; opacity: 1 !important; animation: none !important; box-shadow: 0 30px 80px rgba(0,0,0,.55); }
+  #tut:not(.hidden)::before { content: ""; position: fixed; inset: 0; z-index: 0; background: rgba(4,2,8,.78); }
+  #menu .card { background-color: rgba(12,8,20,.88); backdrop-filter: blur(10px); }
+  #over .card { background: rgba(12,8,20,.94) !important; backdrop-filter: blur(10px); }
+  #daily { display: inline-block; margin-top: 12px; padding: 0 0 2px; font: 600 13px/1 inherit; font-family: inherit; color: var(--accent2); background: none; border: 0; border-bottom: 1px solid rgba(56,189,248,.35); cursor: pointer; }
+  #daily:hover { color: #fff; }
+  .tut h2 { font-size: 24px; margin-bottom: 8px; }
+  .tut ul { margin: 10px 0 18px; padding-left: 20px; color: var(--text); font-size: 14px; line-height: 1.65; }
+  .tut li { margin-bottom: 7px; }
+  .tut b { color: #ffd166; }
+  .runline { color: var(--dim); font-size: 13px; margin: 8px 0 14px; font-variant-numeric: tabular-nums; }
+  #chatLog .muted { opacity: .55; }
+  #chatLog b { cursor: pointer; }
 </style>
 </head>
 <body>
 <canvas id="gl"></canvas>
 <div id="stick" aria-hidden="true"><i id="stickKnob"></i></div>
+<div id="feed" class="feed" aria-live="polite"></div>
+<div id="toast" class="toast" aria-live="polite"></div>
 <button id="adminChip" class="hidden" aria-label="Admin panel" title="Admin panel">⚙</button>
 
 <div id="perf" class="hud glass off"></div>
 <div id="stats" class="hud game glass">
   <div class="label">Length</div>
   <div class="big" id="len">10</div>
+  <div class="tier" id="tier">LV 1 · ROOKIE</div>
   <div class="sub">Rank <b id="rank">–</b> of <b id="total">–</b> · Kills <b id="kills">0</b></div>
 </div>
 <div id="board" class="hud glass"><h3>Leaderboard<span class="lbsz"><button data-d="-1" title="Smaller leaderboard" aria-label="Smaller leaderboard">−</button><button data-d="1" title="Bigger leaderboard" aria-label="Bigger leaderboard">+</button><button id="lbX" title="Hide the leaderboard" aria-label="Hide or show the leaderboard">×</button></span></h3><ol id="lb"></ol><div class="lbE" data-rs="w" title="Drag to resize (double-click: fit)"></div><div class="lbE" data-rs="s" title="Drag to resize (double-click: fit)"></div><div id="lbGrip" data-rs="ws" title="Drag to resize (double-click: fit)"></div></div>
@@ -611,20 +650,28 @@ body.app #toStart[hidden] { display: none; }
     <div class="net" id="net">Connecting…</div>
     <a class="mode" href="offline.html">Play offline instead (runs on this device) →</a>
     <a class="mode dl" href="offline.html" download="exil-io-offline.html" title="One file: open it in a browser to play without internet">⬇ Download the offline game</a>
-    <div class="keys"><span class="nw"><kbd>Mouse</kbd> steer</span> · <span class="nw"><kbd>Click</kbd>/<kbd>Space</kbd> boost</span><br><span class="nw"><kbd>←</kbd><kbd>→</kbd> steer with keys</span> · <span class="nw">Touch: drag or joystick</span>, <span class="nw">2 fingers boost</span> · <span class="nw"><kbd>P</kbd> perf</span></div>
-    <div class="rsw" id="qsw" role="group" aria-label="Quality">
-      <span>Quality</span>
-      <button data-q="sharp">Sharp</button><button data-q="balanced">Balanced</button><button data-q="fast">Fast</button>
+    <div class="career" id="career"></div>
+    <div class="keys"><span class="nw"><kbd>Mouse</kbd> steer</span> · <span class="nw"><kbd>Click</kbd>/<kbd>Space</kbd> boost</span><br><span class="nw"><kbd>←</kbd><kbd>→</kbd> steer with keys</span> · <span class="nw">Touch: drag or joystick</span>, <span class="nw">2 fingers boost</span> · <span class="nw"><kbd>P</kbd> perf</span> · <span class="nw"><kbd>M</kbd> sound</span></div>
+    <button class="advBtn" id="advBtn" aria-expanded="false">⚙ Settings &amp; graphics</button>
+    <div class="adv" id="adv" hidden>
+      <div class="rsw" id="qsw" role="group" aria-label="Quality">
+        <span>Quality</span>
+        <button data-q="sharp">Sharp</button><button data-q="balanced">Balanced</button><button data-q="fast">Fast</button>
+      </div>
+      <div class="rsw" id="rsw" role="group" aria-label="Renderer">
+        <span>Renderer</span>
+        <button data-r="auto">Auto</button><button data-r="webgpu">WebGPU</button><button data-r="webgl">WebGL</button>
+      </div>
+      <div class="rsw" id="csw" role="group" aria-label="Controls">
+        <span>Controls</span>
+        <button data-c="drag">Drag</button><button data-c="stick">Joystick</button>
+      </div>
+      <div class="rsw" id="snd" role="group" aria-label="Sound">
+        <span>Sound</span>
+        <button data-s="on">On</button><button data-s="off">Off</button>
+      </div>
+      <div class="tech">Server-run world · GPU-drawn · now: <span id="rnow">…</span></div>
     </div>
-    <div class="rsw" id="rsw" role="group" aria-label="Renderer">
-      <span>Renderer</span>
-      <button data-r="auto">Auto</button><button data-r="webgpu">WebGPU</button><button data-r="webgl">WebGL</button>
-    </div>
-    <div class="rsw" id="csw" role="group" aria-label="Controls">
-      <span>Controls</span>
-      <button data-c="drag">Drag</button><button data-c="stick">Joystick</button>
-    </div>
-    <div class="tech">Server-run world · GPU-drawn · now: <span id="rnow">…</span></div>
   </div>
 </div>
 
@@ -641,23 +688,38 @@ body.app #toStart[hidden] { display: none; }
 
 <div id="admin" class="screen hidden"><div class="card glass"></div></div>
 
+<div id="tut" class="screen hidden">
+  <div class="card glass tut">
+    <h2>How to play</h2>
+    <ul>
+      <li><b>Steer</b> with the mouse, ← → or a drag. Your snake follows the pointer.</li>
+      <li><b>Boost</b> with click, Space or a second finger. It costs length.</li>
+      <li><b>Cut off</b> other snakes: their head must hit your body. Your head must not hit anything.</li>
+      <li>Grow at the middle: big snakes live there. A 2.5 second shield covers your spawn.</li>
+      <li>Chat with <b>Enter</b>. Click a name in chat to mute it. Type <b>/report</b> to report the last speaker.</li>
+    </ul>
+    <button class="play" id="tutOk">GOT IT</button>
+  </div>
+</div>
+
 <div id="over" class="screen hidden">
 
   <div class="card glass over">
-    <h2>You were eaten</h2>
+    <h2 id="overTitle">Run over</h2>
     <p class="by" id="by"></p>
+    <p class="runline" id="runline"></p>
     <div class="grid3">
       <div><b id="oLen">0</b><span>Length</span></div>
       <div><b id="oKills">0</b><span>Kills</span></div>
       <div><b id="oBest">0</b><span>Best</span></div>
     </div>
     <button class="play" id="again">PLAY AGAIN</button>
-    <div class="overBtns"><button id="toStart">Start screen</button><button id="sheet" title="A picture with this run's numbers and the moment you died">⬇ Information sheet</button></div>
+    <div class="overBtns"><button id="toStart">Start screen</button><button id="share" title="Share this run">Share result</button><button id="sheet" title="A picture with this run's numbers and the moment you died">⬇ Sheet</button></div>
     <div class="keys"><kbd>Enter</kbd> to respawn · <kbd>Esc</kbd> start screen</div>
   </div>
 </div>
 
-<script>window.__exilBuild = "9701376";</script>
+<script>window.__exilBuild = "b48c2eb";</script>
 <script>
 "use strict";
 /* ============================================================================
@@ -1761,7 +1823,67 @@ function bindSteering(canvas, params, store, playing, currentAim, onInput) {
     }
   };
 }
-if (typeof module !== 'undefined') module.exports = { createSteering };
+/* Procedural sound: no audio files, so the single-file build stays one file. The
+   context is created on the first gesture (browsers block sound before one). */
+function createSfx(enabled = true) {
+  let ctx = null, master = null, boostOsc = null, boostGain = null, noiseBuf = null;
+  const AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
+  const ensure = () => {
+    if (ctx || !AC) return ctx;
+    try {
+      ctx = new AC();
+      master = ctx.createGain(); master.gain.value = 0.16; master.connect(ctx.destination);
+      noiseBuf = ctx.createBuffer(1, Math.max(1, Math.floor(ctx.sampleRate * 0.5)), ctx.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    } catch { ctx = null; }
+    return ctx;
+  };
+  const live = () => enabled && !!ensure() && ctx.state === 'running';
+  const resume = () => { ensure(); if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {}); };
+  const tone = (f0, f1, dur, type, vol, delay = 0) => {
+    if (!live()) return;
+    const t = ctx.currentTime + delay, o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t);
+    o.frequency.exponentialRampToValueAtTime(Math.max(1, f1), t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(master); o.start(t); o.stop(t + dur + 0.02);
+  };
+  const noise = (dur, vol, cut, delay = 0) => {
+    if (!live()) return;
+    const t = ctx.currentTime + delay, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    s.buffer = noiseBuf; f.type = 'lowpass'; f.frequency.value = cut;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f).connect(g).connect(master); s.start(t); s.stop(t + dur);
+  };
+  const stopBoost = () => { if (boostGain) boostGain.gain.setTargetAtTime(0, ctx.currentTime, 0.04); };
+  const boost = (on) => {
+    if (!ensure()) return;
+    if (!boostOsc) {
+      boostOsc = ctx.createOscillator(); boostGain = ctx.createGain();
+      const f = ctx.createBiquadFilter();
+      boostOsc.type = 'sawtooth'; boostOsc.frequency.value = 62;
+      f.type = 'lowpass'; f.frequency.value = 380;
+      boostGain.gain.value = 0;
+      boostOsc.connect(f).connect(boostGain).connect(master); boostOsc.start();
+    }
+    boostGain.gain.setTargetAtTime(on && live() ? 0.055 : 0, ctx.currentTime, 0.05);
+  };
+  return {
+    resume,
+    setEnabled(v) { enabled = !!v; if (!enabled) { stopBoost(); } else resume(); },
+    eat(v) { tone(520 + 420 * v, 900 + 520 * v, 0.06, 'triangle', 0.16 + 0.18 * v); },
+    kill() { tone(520, 170, 0.18, 'sawtooth', 0.42); tone(780, 240, 0.22, 'square', 0.2, 0.03); noise(0.2, 0.32, 900); },
+    death() { tone(180, 48, 0.5, 'sawtooth', 0.4); noise(0.45, 0.3, 500); },
+    tier() { [392, 523, 659].forEach((f, i) => tone(f, f, 0.11, 'triangle', 0.26, i * 0.085)); },
+    click() { tone(340, 260, 0.04, 'square', 0.1); },
+    boost
+  };
+}
+
+if (typeof module !== 'undefined') module.exports = { createSteering, createSfx };
 "use strict";
 /* exil-io (formerly exil-io) ONLINE client. Based on src/app.js (offline), but the world comes
    from the server (online/server): this page only draws it, with the same two
@@ -1832,6 +1954,12 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     if (params.get("control")) store.set("exil.control", params.get("control"));
     appPost({ t: "ready" });
   }
+
+  // Sound: procedural, created on the first gesture. The iOS app hands its setting in.
+  if (APP && params.get("sound") !== null) store.set("exil.sound", params.get("sound") === "1" ? "on" : "off");
+  const sfx = createSfx(store.get("exil.sound") !== "off");
+  addEventListener("pointerdown", () => sfx.resume(), { once: true });
+  addEventListener("keydown", () => sfx.resume(), { once: true });
 
   /* ---------------- the memory block the renderers read ---------------- */
   const NS = 160, RING = 512, RMASK = RING - 1, MAXF = 8192, INTERP = 4; // INTERP: ticks behind the newest snapshot
@@ -1981,7 +2109,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   const pnames = new Array(NS).fill("");
   const botName = (s) => BOT_NAMES[(s * 7 + 3) % BOT_NAMES.length] + ["", " II", " III", " IV"][Math.min(3, Math.floor(s / BOT_NAMES.length))];
   const nameOf = (s) => (human[s] || pnames[s] ? pnames[s] || "Player" : botName(s));
-  const radius = (m) => Math.min(10 + Math.sqrt(m) * 0.45, 40);
+  const radius = (m) => Math.min(10 + Math.sqrt(m) * 0.45, 68);
   const segsFor = (m) => Math.min(14 + Math.floor(3.6 * Math.sqrt(m)), RING - 1);
   const angOf = new Float32Array(NS);
   const aimH = new Float32Array(NS), aimT = new Float32Array(NS), aimOk = new Uint8Array(NS); // heading and steering target from the server (flag 32)
@@ -2418,7 +2546,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   }
   function onMessage(d) {
     switch (d.getUint8(0)) {
-      case 1: WR = d.getFloat32(4, true); setStatus(`Online · ${d.getUint8(9)} player${d.getUint8(9) === 1 ? "" : "s"} playing`, "ok");
+      case 1: WR = d.getFloat32(4, true); setStatus(`Online · ${d.getUint8(9)} player${d.getUint8(9) === 1 ? "" : "s"} · AI snakes`, "ok");
         if (APP) { appPost({ t: "hello", players: d.getUint8(9) }); if (!appJoined) { appJoined = true; start(); } } break;
       case 2: onSnap(d); break;
       case 3: {
@@ -2473,6 +2601,14 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
         addChat(name || "Player", text);
         break;
       }
+      case 10: { // kill feed: killer, victim (255 = the world edge)
+        const killer = d.getUint8(1), victim = d.getUint8(2);
+        const kn = killer === 255 ? "The edge" : nameOf(killer), vn = nameOf(victim);
+        if (killer === me) { feed(`You cut off ${vn}`); toast("CUT OFF"); sfx.kill(); }
+        else if (victim === me) feed(`${kn} cut you off`);
+        else feed(`${kn} ✂ ${vn}`);
+        break;
+      }
       case 7:
         releaseInputs();
         setStatus("The server is full right now — try again soon, or play offline", "bad");
@@ -2504,30 +2640,35 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   }
   pickSkin(skinSel);
   const nameEl = $("name"); nameEl.value = store.get("exil.name") ?? "";
-  let best = +(store.get("exil.best.online") ?? 0);
+  // One best and one career across online and offline (same origin, same browser).
+  let best = Math.max(+(store.get("exil.best") ?? 0), +(store.get("exil.best.online") ?? 0));
+  const career = (() => { try { return JSON.parse(store.get("exil.career") || "{}") || {}; } catch { return {}; } })();
   // No nickname typed: a random name from the computer snakes' list, picked anew each game
   let autoName = BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)];
   const playerName = () => nameEl.value.trim() || autoName;
   let state = "menu"; // menu | play | dead
+  let lastMassOn = -1, champId = -1;
 
   // this run's numbers, for the information sheet
-  const run = { t0: 0, peak: 0, rankBest: 0, rankNow: 0, total: 0 }; let lastRun = null, grabPending = false;
+  const run = { t0: 0, peak: 0, rankBest: 0, rankNow: 0, total: 0, tier: -1 }; let lastRun = null, grabPending = false;
   function start() {
     if (!connected) return;
-    releaseInputs();
-    Object.assign(run, { t0: performance.now(), peak: 0, rankBest: 0, rankNow: 0, total: 0 }); localShot = null; touching = false;
+    releaseInputs(); sfx.click();
+    Object.assign(run, { t0: performance.now(), peak: 0, rankBest: 0, rankNow: 0, total: 0, tier: -1 }); localShot = null; touching = false; lastMassOn = -1;
     store.set("exil.name", nameEl.value.trim());
     if (!nameEl.value.trim()) autoName = BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)];
     join();
     state = "play"; document.body.classList.add("playing");
     $("menu").classList.add("hidden"); $("over").classList.add("hidden");
+    closeTut();
     requestAnimationFrame(resize); // the HUD just appeared: the minimap ring may have moved
     nameEl.blur();
   }
-  function showMenu() { document.body.classList.remove("playing"); $("over").classList.add("hidden"); $("menu").classList.remove("hidden"); requestAnimationFrame(() => { chatLog.scrollTop = chatLog.scrollHeight; }); }
+  function showMenu() { document.body.classList.remove("playing"); $("over").classList.add("hidden"); $("menu").classList.remove("hidden"); renderCareer(); requestAnimationFrame(() => { chatLog.scrollTop = chatLog.scrollHeight; }); }
   function toMenu() {
-    releaseInputs();
+    releaseInputs(); sfx.boost(false);
     if (APP) { if (params.get("home") === "1") appPost({ t: "home" }); return; }
+    if (state === "play" && !confirm("End this run and go back to the start screen?")) return;
     if (state !== "menu") sendRaw(new Uint8Array([4]));
     state = "menu"; showMenu();
   }
@@ -2535,6 +2676,19 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     releaseInputs();
     $("by").innerHTML = by;
     setTimeout(() => { if (state === "dead") { $("over").classList.remove("hidden"); document.body.classList.remove("playing"); } }, 900);
+  }
+  function closeTut() { const t = $("tut"); if (t) t.classList.add("hidden"); store.set("exil.seen", "1"); }
+  function renderCareer() {
+    const el = $("career"); if (!el) return;
+    el.textContent = career.runs ? `Best ${(career.best || 0).toLocaleString()} · ${career.runs} run${career.runs === 1 ? "" : "s"} · ${career.kills || 0} kill${(career.kills || 0) === 1 ? "" : "s"}` : "";
+  }
+  function shareRun() {
+    if (!lastRun) return;
+    const d = lastRun, text = `${d.length.toLocaleString()} length · ${d.kills} kill${d.kills === 1 ? "" : "s"}${d.rankNow ? ` · #${d.rankNow} of ${d.total}` : ""} — exil-io online`;
+    const url = location.href.split(/[?#]/)[0];
+    if (navigator.share) { navigator.share({ title: "exil-io", text, url }).catch(() => {}); return; }
+    if (navigator.clipboard) { navigator.clipboard.writeText(text + " " + url).then(() => toast("Copied to clipboard")).catch(() => {}); return; }
+    toast(text);
   }
   const esc = (t) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
   /* The moment of death for the information sheet: every snake as at the server's crash step
@@ -2583,20 +2737,29 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     if (state !== "play") return;
     state = "dead";
     const len = Math.floor(m * 10), isBest = len > best;
-    if (isBest) { best = len; store.set("exil.best.online", best); }
+    sfx.death(); sfx.boost(false);
+    if (isBest) { best = len; store.set("exil.best", best); }
     if (APP) appPost({ t: "death", len, kills: k, best });
     $("oLen").textContent = len; $("oKills").textContent = k; $("oBest").textContent = best; $("oBest").classList.toggle("new", isBest);
-    showOver(killer !== 255 ? `Crashed into <b>${esc(nameOf(killer))}</b>` : "You hit the edge of the world");
+    $("overTitle").textContent = "Run over";
+    const secs = (performance.now() - run.t0) / 1000;
+    $("runline").textContent = `${run.rankNow ? `Rank #${run.rankNow} of ${run.total} · ` : ""}${secs >= 60 ? `${Math.floor(secs / 60)} min ${Math.round(secs % 60)} s` : `${Math.round(secs)} s`}`;
+    career.runs = (career.runs || 0) + 1; career.kills = (career.kills || 0) + k;
+    career.best = Math.max(career.best || 0, len); career.seconds = (career.seconds || 0) + secs;
+    if (run.rankBest) career.rankBest = Math.min(career.rankBest || 1e9, run.rankBest);
+    store.set("exil.career", JSON.stringify(career)); renderCareer();
+    showOver(killer !== 255 ? `Cut off by <b>${esc(nameOf(killer))}</b>` : "You hit the edge of the world");
     if (localShot && performance.now() - localShot.t < 1500) deathShot.img = localShot.img; // already taken: no new copy
-    lastRun = { name: playerName(), mode: "Online", length: len, peak: Math.max(run.peak, len), best, kills: k, rankNow: run.rankNow, rankBest: run.rankBest,
-      total: run.total, killer: killer !== 255 ? nameOf(killer) : "The edge of the world", seconds: (performance.now() - run.t0) / 1000, colour: SKINS[skinSel][0],
+    lastRun = { name: playerName(), mode: "Online", daily: "", length: len, peak: Math.max(run.peak, len), best, kills: k, rankNow: run.rankNow, rankBest: run.rankBest,
+      total: run.total, killer: killer !== 255 ? nameOf(killer) : "The edge of the world", seconds: secs, colour: SKINS[skinSel][0],
       // for checking deaths: "Server's crash" means this screen never showed your head touching anything
       picture: localShot && performance.now() - localShot.t < 1500 ? "Your screen" : deathPose ? "Server's crash" : "After the crash",
       net: `Ping ${Math.round(rttMs)} ms · ahead ${Math.round(aheadNow * 1000 / 60)} ms` };
     grabPending = !(localShot && performance.now() - localShot.t < 1500); // else the next frame drawn is copied
   }
-  $("play").onclick = start; $("again").onclick = start;
+  $("play").onclick = () => start(); $("again").onclick = () => start();
   $("toStart").onclick = toMenu;
+  $("share").onclick = shareRun;
   $("sheet").onclick = () => { if (lastRun) downloadDeathSheet(lastRun); };
   $("play").disabled = true;
   nameEl.addEventListener("keydown", (e) => { if (e.key === "Enter") start(); e.stopPropagation(); });
@@ -2657,10 +2820,29 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   showChatState();
   for (const el of [chatTog, $("chatSend")]) el.addEventListener("pointerdown", (e) => e.preventDefault()); // keep the typing focus
   chatTog.onclick = () => { chatHidden = !chatHidden; store.set("exil.chat", chatHidden ? "off" : "on"); if (chatHidden) closeChat(); showChatState(); };
+  let muted = []; try { muted = JSON.parse(store.get("exil.muted") || "[]") || []; } catch { muted = []; }
+  let lastChatName = "";
+  function toggleMute(name) {
+    if (!name) return;
+    const i = muted.indexOf(name);
+    if (i >= 0) muted.splice(i, 1); else muted.push(name);
+    store.set("exil.muted", JSON.stringify(muted.slice(-50)));
+    addChat("", (i >= 0 ? "Unmuted " : "Muted ") + name, true);
+  }
   function addChat(name, text, sys) {
     const el = document.createElement("div");
     if (sys) el.className = "sys";
-    else { const b = document.createElement("b"); b.textContent = name + ": "; el.append(b); } // text only: nothing in a message is read as HTML
+    else {
+      if (name) lastChatName = name;
+      const b = document.createElement("b"); b.textContent = name + ": "; b.title = "Click to mute or unmute " + name;
+      b.onclick = () => toggleMute(name);
+      el.append(b);
+      if (muted.includes(name)) { // still show who spoke, so a click can bring them back
+        el.append(document.createTextNode("(muted)")); el.classList.add("muted");
+        chatLog.append(el); while (chatLog.children.length > 100) chatLog.firstChild.remove();
+        chatLog.scrollTop = chatLog.scrollHeight; return;
+      }
+    } // text only: nothing in a message is read as HTML
     el.append(document.createTextNode(text));
     const atEnd = chatLog.scrollHeight - chatLog.scrollTop - chatLog.clientHeight < 40;
     chatLog.append(el);
@@ -2671,6 +2853,12 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   function openChat() { if (chatHidden) return; interrupt(); chatEl.classList.add("open"); chatIn.focus(); }
   function closeChat() { chatEl.classList.remove("open"); chatIn.value = ""; chatIn.blur(); }
   function sendChat(t) {
+    if (/^\/report\b/i.test(t)) { // report the last speaker; the server log records it
+      if (!lastChatName) { addChat("", "No one to report yet.", true); return; }
+      const nb = new TextEncoder().encode(lastChatName).slice(0, 16);
+      const m = new Uint8Array(2 + nb.length); m[0] = 11; m[1] = nb.length; m.set(nb, 2); sendRaw(m);
+      addChat("", "Report sent. Thank you.", true); return;
+    }
     const now = performance.now();
     if (now - chatSentAt < 1250) { addChat("", "One message per second, please.", true); return; } // the server drops faster ones
     if (!connected || ws.readyState !== 1) { addChat("", "Not connected to the server.", true); return; }
@@ -2704,6 +2892,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
       if (!usingKeys) { usingKeys = true; keyAnchorX = mx; keyAnchorY = my; }
     }
     else if (k === "p" || k === "P") $("perf").classList.toggle("off");
+    else if (k === "m" || k === "M") { const on = store.get("exil.sound") === "off"; store.set("exil.sound", on ? "on" : "off"); sfx.setEnabled(on); markSnd(); if (on) sfx.click(); }
     else if (k === "Enter" && state !== "play") start();
     else if (k === "Escape" && state !== "menu") toMenu();
     steerNow(performance.now()); // a key turn or boost goes out at once
@@ -2726,17 +2915,18 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   slotCanvas.width = SLOT_W * LS; slotCanvas.height = SLOT_H * LS;
   const sc = slotCanvas.getContext("2d");
   const FONT = 'Outfit, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif';
-  function drawSlot(s, key) {
-    slotKey[s] = key;
+  function drawSlot(s, base) {
+    slotKey[s] = base + (s === champId ? "*" : "");
     sc.setTransform(LS, 0, 0, LS, 0, 0); sc.clearRect(0, 0, SLOT_W, SLOT_H);
     sc.textAlign = "center"; sc.textBaseline = "alphabetic";
     sc.shadowColor = "rgba(0,0,0,.6)"; sc.shadowBlur = 2.5; sc.shadowOffsetY = 0.5;
-    sc.font = `600 12px ${FONT}`; sc.fillStyle = "rgba(255,255,255,.92)";
+    sc.font = `600 12px ${FONT}`; sc.fillStyle = s === champId ? "#ffd166" : "rgba(255,255,255,.92)";
+    const name = (s === champId ? "★ " : "") + (human[s] ? (s === me ? playerName() : nameOf(s)) : nameOf(s));
     if (human[s]) {
-      sc.fillText(s === me ? playerName() : nameOf(s), SLOT_W / 2, SLOT_H - 6);
+      sc.fillText(name, SLOT_W / 2, SLOT_H - 6);
     } else {
       const t = tier[s];
-      sc.fillText(nameOf(s), SLOT_W / 2, SLOT_H - 17);
+      sc.fillText(name, SLOT_W / 2, SLOT_H - 17);
       sc.font = `600 9.5px ${FONT}`; sc.fillStyle = TIER_COL[t]; sc.letterSpacing = "0.6px";
       sc.fillText(`LV ${t + 1} · ${TIERS[t]}`, SLOT_W / 2, SLOT_H - 6); sc.letterSpacing = "0px";
     }
@@ -2796,21 +2986,35 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   // a double click on any edge goes back to fitting the content
   for (const h of boardEl.querySelectorAll("[data-rs]")) h.addEventListener("dblclick", () => { lbW = lbH = 0; applyLbSize(); store.set("exil.lbw", 0); store.set("exil.lbrows", 0); store.set("exil.lbh", 0); });
   let lastLb = "";
+  function feed(text) {
+    const el = $("feed"); if (!el) return;
+    const line = document.createElement("div"); line.className = "fe"; line.textContent = text;
+    el.prepend(line); while (el.children.length > 5) el.lastChild.remove();
+    setTimeout(() => { line.classList.add("out"); setTimeout(() => line.remove(), 400); }, 5200);
+  }
+  let toastTimer = 0;
+  function toast(text) {
+    const el = $("toast"); if (!el) return;
+    el.textContent = text; el.classList.add("on");
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("on"), 1400);
+  }
   function updateHud() {
+    champId = board.top.length ? board.top[0][0] : -1;
     let html = "";
     board.top.forEach(([s, t, sk, hu, m], i) => {
       const tag = s === me ? `<span class="tg you" data-l="YOU" data-s="Y"></span>` : hu ? `<span class="tg pl" data-l="PLAYER" data-s="P"></span>` : `<span class="tg t${t}" title="${TIERS[t]}" data-l="${TIERS[t]}" data-s="${TIERS[t][0]}"></span>`;
-      html += `<li class="${s === me ? "me" : ""}"><span class="n">${i + 1}</span><span class="dot" style="background:${SKINS[sk & 127][0]}"></span><span class="nm">${esc(s === me ? playerName() : hu ? pnames[s] || "Player" : botName(s))}</span>${tag}<span class="sc">${Math.floor(m * 10)}</span></li>`;
+      html += `<li class="${s === me ? "me" : ""}"><span class="n">${i + 1}</span><span class="dot" style="background:${SKINS[sk & 127][0]}"></span><span class="nm">${i === 0 ? "★ " : ""}${esc(s === me ? playerName() : hu ? pnames[s] || "Player" : botName(s))}</span>${tag}<span class="sc">${Math.floor(m * 10)}</span></li>`;
     });
     if (html !== lastLb) { lbEl.innerHTML = html; lastLb = html; if (lbH) applyLbSize(); }
     for (let s = 0; s < NS; s++) {
       if (!alive[s]) continue;
-      const key = human[s] ? "p:" + (s === me ? playerName() : pnames[s]) : "t" + tier[s];
-      if (key !== slotKey[s]) drawSlot(s, key);
+      const base = human[s] ? "p:" + (s === me ? playerName() : pnames[s]) : "t" + tier[s];
+      const key = base + (s === champId ? "*" : "");
+      if (key !== slotKey[s]) drawSlot(s, base);
     }
     if (connected && state === "menu") {
       let players = 0; for (const e of miniList) players += human[e[0]] || pnames[e[0]] ? 1 : 0;
-      setStatus(`Online · ${players} player${players === 1 ? "" : "s"} playing`, "ok");
+      setStatus(`Online · ${players} player${players === 1 ? "" : "s"} · AI snakes`, "ok");
     }
     if (state !== "play" || me < 0) return;
     $("len").textContent = Math.floor(mass[me] * 10);
@@ -2819,6 +3023,10 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     $("rank").textContent = board.rank || "–";
     $("total").textContent = board.alive;
     $("kills").textContent = kills[me];
+    const t = mass[me] >= 15000 ? 4 : mass[me] >= 5000 ? 3 : mass[me] >= 1000 ? 2 : mass[me] >= 200 ? 1 : 0;
+    if (run.tier >= 0 && t > run.tier) { sfx.tier(); toast(`LV ${t + 1} · ${TIERS[t]}`); }
+    run.tier = t;
+    $("tier").textContent = `LV ${t + 1} · ${TIERS[t]}`;
   }
 
   /* ---------------- per-frame: interpolate, cull, fill the GPU block ---------------- */
@@ -3087,6 +3295,11 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
       predApply(dt); predStep();
     }
     lastRt = rt; interp(rt, dt);
+    if (playing && me >= 0 && alive[me]) {
+      if (lastMassOn >= 0 && mass[me] > lastMassOn + 0.01) sfx.eat(Math.min(1, (mass[me] - lastMassOn) / 5));
+      lastMassOn = mass[me];
+      sfx.boost(!!boost[me]);
+    } else sfx.boost(false);
     if (rtts.length >= 3 && Math.abs(aheadNow - aheadSent) > 0.5) sendDelay();
     if (pred.on) { const [px, py] = predShown(); hx[me] = px; hy[me] = py; ha[me] = pred.a; shown[me] = 1; layTrail(me, pred.x, pred.y); }
     // camera, exactly like offline
@@ -3134,6 +3347,15 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
       perfT = 0; fpsN = 0; prepMs = drawMs = 0; bytesIn = 0;
     }
   }
+  const advBtn = $("advBtn"), adv = $("adv");
+  if (advBtn && adv) advBtn.onclick = () => { const open = adv.hidden; adv.hidden = !open; advBtn.setAttribute("aria-expanded", String(open)); sfx.click(); };
+  const sndEl = $("snd");
+  const markSnd = () => { if (!sndEl) return; const on = store.get("exil.sound") !== "off"; for (const b of sndEl.querySelectorAll("button")) b.setAttribute("aria-pressed", String((b.dataset.s === "on") === on)); };
+  if (sndEl) for (const b of sndEl.querySelectorAll("button")) b.onclick = () => { const on = b.dataset.s === "on"; store.set("exil.sound", on ? "on" : "off"); sfx.setEnabled(on); markSnd(); if (on) sfx.click(); };
+  markSnd();
+  renderCareer();
+  if (!APP && !store.get("exil.seen") && params.get("tut") !== "0") $("tut").classList.remove("hidden");
+  $("tutOk").onclick = () => { store.set("exil.seen", "1"); closeTut(); sfx.click(); };
   resize();
   connect();
   window.__exil = { renderer: () => R.name, get device() { return R.device; }, state: () => ({ connected, me, state, foodHigh, alive: [...alive].reduce((a, b) => a + b, 0) }),

@@ -7,10 +7,12 @@ A free, open-source slither.io-style snake game for the browser: a WebAssembly s
 with WebGPU and WebGL 2 rendering. Play online at <https://crzx.space/exil-io/>, or download
 it as a single offline file.
 
-- **AI bots at five levels:** Rookie, Casual, Hunter, Elite and Legend.
+- **AI bots at five levels:** Rookie, Casual, Hunter, Elite and Legend. The biggest legends grow to **300,000 length** — killing one can make you huge.
 - **A minimap** showing where the other snakes are.
 - **Fast:** a WebAssembly simulation and WebGPU rendering (with WebGL 2 as a backup), so it runs smoothly even on older machines and doesn't hog resources.
 - **Mouse, keyboard and touch controls.**
+- **Runs with feedback:** a kill feed, a death screen with the snake that cut you off, a share button, a personal best and a career line.
+- **Daily arena and three difficulties** in the offline game; procedural sound (no audio files); a short first-run tutorial.
 
 ## Online
 The online version uses the same rules and bots. A server runs the world (the offline game's C simulation compiled to native code, plus Rust networking), and your browser only draws it. Details, measurements and how to run or deploy it: [online/README.md](online/README.md).
@@ -22,20 +24,23 @@ The online version uses the same rules and bots. A server runs the world (the of
 | Boost (costs length) | hold click | Space / Shift / ↑ / W | hold a second finger or hold the joystick at the rim |
 | Respawn / menu | | Enter / Esc | |
 | Chat (online) | 💬 Chat button | Enter, type, Enter (Esc closes; "Hide" hides it) | tap 💬 |
+| Sound on/off (remembered) | | M | |
 | Performance overlay (off by default) | | P | |
 
-On the menu you can also pick Quality (Sharp / Balanced / Fast: caps the pixel density at 2× / 1.25× / 1×) and Renderer (Auto / WebGPU / WebGL). `?renderer=webgl` in the address forces WebGL.
+On the menu you can also pick Quality (Sharp / Balanced / Fast: caps the pixel density at 2× / 1.25× / 1×), Renderer (Auto / WebGPU / WebGL) and, offline, the difficulty. `?renderer=webgl` in the address forces WebGL. The gear button holds the graphics, sound and difficulty options so the start page stays short.
 
 ## The game
-- **Tiers**
--  bots from Rookie to Legend differ in how far they look ahead, how cleanly they steer, and how much they hunt. Hunters and above predict other heads and swoop on fresh kills.
-- **Map**
-- the player spawns on the outer rim; big snakes gather in the centre. The whole world wraps around the one snake you control.
+- **Tiers:** bots from Rookie to Legend differ in how far they look ahead, how cleanly they steer, and how much they hunt. Hunters and above predict other heads and swoop on fresh kills. Legends start large and keep growing; the top snakes reach 300,000 length (mass 30,000).
+- **Map:** the player spawns on the outer rim; big snakes gather in the centre. The whole world wraps around the one snake you control. Two bots spawn near a fresh offline run, so the first seconds have food and danger.
+- **Spawn shield:** 2.5 seconds of protection after a spawn. Boosting costs length and works from the first second (start mass 16).
+- **Difficulty (offline):** Relaxed, Normal and Brutal change how hard the bots steer, hunt and grow. Online uses the server's normal balance.
+- **Daily arena (offline):** the same seed for everyone on a given day, with its own best value. Starting a daily run restarts the world with that seed.
+- **Feedback:** the kill feed names who cut off whom, the death screen shows the run's length, kills, best and the snake that ended it, and a share button copies a result line. Champions carry a ★ in the leaderboard and labels.
 
 ## How the game is fast
 Each frame, JavaScript makes one **WebAssembly call*, and then **one upload* of a contiguous block of WebAssembly memory to the GPU, followed by five draws.
 
-**Simulation** (`src/sim.c`, C compiled with clang to a ~39 KB WebAssembly module; no libc, no malloc, all memory static):
+**Simulation** (`src/sim.c`, C compiled with clang to a ~33 KB WebAssembly module; no libc, no malloc, all memory static):
 - Fixed 60 Hz steps with interpolated rendering, so the game plays the same at any refresh rate.
 - Bodies never move. Each snake is a ring buffer of its head's trail in 16-bit fixed point, so movement is O(1) per snake.
 - Snakes near the camera get collisions, eating and full AI. The rest move at quarter rate and live or die by a per-tier formula that runs every 16 steps. Food and the collision maps exist only around the camera, so cost does not grow with the map.
@@ -92,12 +97,17 @@ on your screen) and they end with the connection.
 - `src/app.js`: UI, input, HUD, labels and the main loop.
 - `src/render-gpu.js` / `src/render-gl.js`: the two renderers.
 - `src/index.html`: the page.
+- `online/client/online.html` + `client.js`: the online page, built into `index.html`.
+- `online/server/`: the Rust server and the native copy of the simulation.
+- `manifest.webmanifest`, `og.png`, `icon-192.png`, `icon-512.png`, `apple-touch-icon.png`: install and social-preview assets served next to the pages.
 - `build.sh` builds `offline.html` (the offline game) and `index.html` (the online front page).
 
 ## Rebuilding
 ```sh
 ./build.sh   # needs bash and clang with the wasm32 target; uses Binaryen's wasm-opt if it is on PATH
+cd online/server && CC=clang cargo build --release
 ```
+On Windows the server must be built with `CC=clang`: MSVC's `cc` cannot compile the C simulation that the Rust server links in. The pages themselves need no server build.
 
 ## Licence
 MIT — see [LICENCE](LICENCE). Copy it, change it, host it, even commercially; just keep the

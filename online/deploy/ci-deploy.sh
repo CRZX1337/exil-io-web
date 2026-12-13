@@ -26,7 +26,7 @@ echo "== pages"
 
 echo "== upload (version $VER)"
 "${SCP[@]}" "$EXIL_BIN" "$EXIL_HOST:$DIR/exil-io-server.new"
-"${SCP[@]}" index.html offline.html "$EXIL_HOST:$DIR/"
+"${SCP[@]}" index.html offline.html manifest.webmanifest og.png icon-192.png icon-512.png apple-touch-icon.png "$EXIL_HOST:$DIR/"
 "${SCP[@]}" online/deploy/remote-swap.sh "$EXIL_HOST:/tmp/exil-io-swap.sh"
 
 echo "== swap + restart"

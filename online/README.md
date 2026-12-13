@@ -87,8 +87,9 @@ server can host other sites.
 ```sh
 EXIL_HOST=root@<address> EXIL_KEY=~/.ssh/key ./online/deploy/deploy.sh
 ```
-It rebuilds the pages, uploads the server source, builds the release binary there (installing
-rustup if the box has no Rust yet), installs `/srv/apps/exil-io/`, the systemd unit
+It rebuilds the pages, uploads the server source and the page assets (`manifest.webmanifest`,
+`og.png`, the icons), builds the release binary there (installing rustup if the box has no
+Rust yet), installs `/srv/apps/exil-io/`, the systemd unit
 `exil-io.service` (loopback only, memory- and CPU-capped) and the nginx route
 (`/etc/nginx/snippets/exil-io.conf` plus one `include` line in the site's HTTPS block), runs
 `nginx -t` before reloading, checks `/status` and puts the previous binary back if the new one

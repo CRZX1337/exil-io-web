@@ -73,7 +73,7 @@ typedef struct {
   float dcx, dcy; /* heading as a unit vector (no trig per step) */
   i32 n, alive, boost, wantBoost, skin, kills, target, tier, near, orbit;
   i32 mid;   /* drawn to the middle (see midBound): decided at spawn, likelier the higher its level */
-  float rushT;
+  float rushT, inv; /* inv: spawn protection, seconds */
   u32 pc; /* trail points pushed so far (monotonic across lives) */
   u32 tail; /* oldest trail point linked into the body grid: [tail, pc) are linked */
   float phx, phy; u32 ppc; /* state before the last fixed step (render interpolation) */
@@ -167,11 +167,15 @@ static const float T_LOOK[5] = {0.6f, 1.f, 1.2f, 1.45f, 1.8f};    /* probe reach
 static const float T_AGGR[5] = {0.f, 0.25f, 0.6f, 1.f, 0.25f};    /* hunting appetite (legends survive by staying calm) */
 static const float T_NOISE[5] = {0.35f, 0.12f, 0.04f, 0.f, 0.f};  /* steering sloppiness */
 /* The "dumb equation" used out of the player's view: growth and death odds by tier */
-static const float T_GROW[5] = {0.05f, 0.3f, 1.3f, 3.2f, 5.f};    /* mass/s */
+static const float T_GROW[5] = {0.05f, 0.3f, 1.3f, 4.5f, 24.f};   /* mass/s */
 static const float T_RISK[5] = {1.f / 35, 1.f / 90, 1.f / 400, 1.f / 6000, 0.f}; /* deaths/s */
-static const float T_CAP[5] = {150.f, 450.f, 1500.f, 3500.f, 6000.f};
-static const float T_MASS0[5] = {10.f, 10.f, 30.f, 120.f, 1500.f}; /* spawn mass: base */
-static const float T_MASS[5] = {40.f, 150.f, 450.f, 1200.f, 2500.f}; /*   + spread */
+/* The legend tier is the top of the ladder: it spawns at 15 000-27 000 mass
+   (150 000-270 000 on screen) and grows to 30 000 (300 000). A kill pays about
+   40% of its mass, so two or three big kills can put a player near the top. */
+static const float T_CAP[5] = {150.f, 450.f, 1800.f, 6000.f, 30000.f};
+static const float T_MASS0[5] = {10.f, 10.f, 30.f, 120.f, 15000.f}; /* spawn mass: base */
+static const float T_MASS[5] = {40.f, 150.f, 450.f, 1200.f, 12000.f}; /*   + spread */
+#define RADIUS_MAX 68.f
 
 /* cos/sin of k*spread for k = -half..half (steering candidates), filled in init() */
 static float ROT[13 * 2], ROT_WIDE[7 * 2];
@@ -211,7 +215,7 @@ static short fix(float v) { v *= 2.f; v += v >= 0 ? 0.5f : -0.5f; return (short)
 #define TY(s, j) UQ(tr[s][(S[s].pc - 1u - (u32)(j)) & RMASK][1])
 
 /* growth curves (slow on purpose: size is earned) */
-static float radiusFor(float m) { return minf(10.f + sqrtf_(m) * 0.45f, 40.f); }
+static float radiusFor(float m) { return minf(10.f + sqrtf_(m) * 0.45f, RADIUS_MAX); }
 static i32 segsFor(float m) { i32 n = 14 + (i32)(3.6f * sqrtf_(m)); return n > MAXSEG ? MAXSEG : n; }
 
 /* ---------- spatial hash ---------- */
@@ -451,6 +455,7 @@ static void spawnSnake(i32 s, float mass, i32 skin) {
   k->mass = mass; k->r = radiusFor(mass); k->spacing = k->r * 0.42f; k->n = segsFor(mass);
   k->skin = skin; k->kills = 0; k->boost = k->wantBoost = 0; k->mid = mid;
   k->dropT = k->dropMass = 0; k->aiT = 0; k->huntT = 0; k->target = -1; k->near = 1; k->rushT = 0; k->orbit = 1;
+  k->inv = human[s] ? 2.5f : 0.f;
   k->tx = x; k->ty = y; k->hx = x; k->hy = y;
   /* lay a full ring of trail behind the head; pc keeps counting so nodes from a
      previous life can never look valid again */
@@ -465,6 +470,9 @@ static void spawnSnake(i32 s, float mass, i32 skin) {
   syncBody(s);
 }
 
+/* Kills that involve a human, for the page's kill feed: (killer | victim << 8). */
+static u32 kev[64]; static i32 nkev;
+
 static void killSnake(i32 s, i32 killer) {
   Snake *k = &S[s];
   if (!k->alive || godS[s]) return; /* a god-mode admin cannot die */
@@ -477,6 +485,7 @@ static void killSnake(i32 s, i32 killer) {
     deathX = TX(s, k->n / 3); deathY = TY(s, k->n / 3); deathTick = tick;
   }
   if (killer >= 0) S[killer].kills++;
+  if (killer >= 0 && (human[s] || human[killer]) && nkev < 64) kev[nkev++] = ((u32)killer & 255u) | ((u32)s << 8);
   if (human[s]) killedBy[s] = killer;
   k->respawnT = 1.5f + frand() * 3.f;
 }
@@ -508,7 +517,7 @@ static void moveSnake(i32 s, float dt) {
   }
 
   float sq = sqrtf_(k->mass); /* one sqrt for both growth curves */
-  k->r = minf(10.f + sq * 0.45f, 40.f);
+  k->r = minf(10.f + sq * 0.45f, RADIUS_MAX);
   k->spacing = k->r * 0.42f;
   i32 want = 14 + (i32)(3.6f * sq); if (want > MAXSEG) want = MAXSEG;
   k->n = want; /* the body grid follows in syncBody below */
@@ -640,7 +649,7 @@ static i32 hitAt(i32 s, float hx, float hy, float hdx, float hdy) {
      only, a big head could cover most of a small snake's width and turn away alive: it
      looked like running through the small snake's trap.) */
   float R = k->r, sx = hx + hdx * R * 0.75f, sy = hy + hdy * R * 0.75f; /* search around the middle of the possible front points */
-  FOR_CELLS(sx, sy, R * 0.25f + 40.f * 0.8f, c) /* 40 = largest radius */
+  FOR_CELLS(sx, sy, R * 0.25f + 68.f * 0.8f, c) /* 68 = largest radius */
     for (i32 i = gHead[c]; i >= 0; i = gNext[i]) {
       i32 o = i / RING;
       if (o == s) continue;
@@ -937,6 +946,7 @@ static void step(float dt) {
   for (i32 s = 0; s < NS; s++) {
     Snake *k = &S[s];
     if (!k->alive) continue;
+    if (k->inv > 0.f) k->inv -= dt;
     /* far bots move every 4th step; they recheck on those steps too (the near
        zone already reaches 450 units past each player's screen) */
     if (human[s]) { k->near = 1; hist[s][tick & 31] = (HState){k->hx, k->hy, k->ang, k->dcx, k->dcy, k->tang, k->pc, (u32)k->wantBoost, (u32)inArrived[s], (u32)inLate[s]}; inArrived[s] = 0; inLate[s] = 0; }
@@ -950,6 +960,7 @@ static void step(float dt) {
   nTrap = 0; for (i32 s = 0; s < NS; s++) if (human[s] && S[s].alive && lagSteps[s] >= 1.f) trapList[nTrap++] = s;
   for (i32 s = 0; s < NS; s++) {
     if (!S[s].alive || !S[s].near) continue;
+    if (S[s].inv > 0.f) continue; /* spawn protection: cannot die while it lasts */
     /* A player's input arrived late (a lag spike): apply it at the step it was meant for,
        right away (if that path is clear), so the server's snake follows the path the player
        saw on their screen instead of being pulled sideways later. */
@@ -1008,7 +1019,7 @@ static void step(float dt) {
 void sim_init(u32 seed, i32 bots) {
   rs = seed ? seed : 1u;
   NS = MAXS; NB = bots < MAXS - 2 ? bots : MAXS - 2;
-  nfree = 0; foodHigh = 0; tick = 0; nfoc = 0;
+  nfree = 0; foodHigh = 0; tick = 0; nfoc = 0; nkev = 0;
   for (i32 i = 0; i < MAXF; i++) { F[i].v = 0; fCell[i] = -1; }
   __builtin_memset(gHead, 0xff, sizeof gHead); __builtin_memset(gCell, 0xff, sizeof gCell); /* empty body grid */
   __builtin_memset(fHead, 0xff, sizeof fHead); __builtin_memset(fCnt, 0, sizeof fCnt); /* every cell empty */
@@ -1036,7 +1047,7 @@ void sim_spawn_human(i32 s, i32 skin) {
   if (s >= 0 && s < MAXS) { pendT[s] = 0; inArrived[s] = 0; if (graceSteps[s] < 1.f) graceSteps[s] = 1.f; }
   if (s < 0 || s >= MAXS || !human[s] || S[s].alive) return;
   S[s].tier = 0; killedBy[s] = -1;
-  spawnSnake(s, 10.f, skin & 127); /* 0..11 presets, 12..127 the colour picker's shades */
+  spawnSnake(s, 16.f, skin & 127); /* 16: boost works from the first second; 0..11 presets, 12..127 the colour picker's shades */
   setFoci(); /* count and fill the new player's view with food at once, like offline */
   for (i32 f = 0; f < nfoc; f++) if (focS[f] == s) { countFood(f); maintainFood(f, 4000); }
   publish();
@@ -1062,6 +1073,9 @@ void sim_set_aspect(i32 s, float a) { if (s >= 0 && s < MAXS) aspect[s] = a < 0.
 /* Fixed 60 Hz steps, driven by server.js. */
 void sim_step(void) { step(DT); }
 u32 sim_tick(void) { return tick; }
+u32 *sim_kill_events(void) { return kev; }
+i32 sim_kill_count(void) { return nkev; }
+void sim_kill_clear(void) { nkev = 0; }
 
 /* Food change log (see foodChanged), drained by the server after every step. */
 u32 *sim_food_events(void) { return fev; }
@@ -1091,8 +1105,8 @@ void sim_set_speed(i32 s, float m) {
 void sim_set_mass(i32 s, float m) {
   if (s < 0 || s >= MAXS || !S[s].alive) return;
   Snake *k = &S[s];
-  k->mass = m < 10.f ? 10.f : m > 5000.f ? 5000.f : m;
-  k->r = minf(10.f + sqrtf_(k->mass) * 0.45f, 40.f);
+  k->mass = m < 10.f ? 10.f : m > 30000.f ? 30000.f : m;
+  k->r = minf(10.f + sqrtf_(k->mass) * 0.45f, RADIUS_MAX);
   k->spacing = k->r * 0.42f;
   k->dropMass = 0.f; k->dropT = 0.f;
 }

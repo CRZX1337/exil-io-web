@@ -33,7 +33,7 @@ echo "== pages"
 echo "== pack"
 TMP="$(mktemp -d)"
 tar czf "$TMP/src.tgz" --exclude=target -C online/server .
-tar czf "$TMP/pages.tgz" index.html offline.html
+tar czf "$TMP/pages.tgz" index.html offline.html manifest.webmanifest og.png icon-192.png icon-512.png apple-touch-icon.png
 tar czf "$TMP/deploy.tgz" -C online/deploy exil-io.service remote-install.sh nginx-add-include.py nginx
 
 echo "== upload"

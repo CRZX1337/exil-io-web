@@ -50,6 +50,9 @@ extern "C" {
     fn sim_set_menu_focus(on: i32, x: f32, y: f32, r: f32);
     fn sim_step();
     fn sim_tick() -> u32;
+    fn sim_kill_events() -> *const u32;
+    fn sim_kill_count() -> i32;
+    fn sim_kill_clear();
     fn sim_pub() -> *const Pub;
     fn sim_trail() -> *const i16;
     fn sim_food() -> *const u64;
@@ -376,6 +379,11 @@ impl Game {
                     if c.slot >= 0 { unsafe { sim_set_aspect(c.slot, c.aspect) }; }
                 }
                 4 => { self.leave(&mut c); }
+                11 if d.len() >= 2 => { // report a player: the name; the server log records who sent it
+                    let name = clean_name(&d[1..]);
+                    let from = if c.slot >= 0 { self.names[c.slot as usize].clone() } else { "(menu)".into() };
+                    println!("report: {name:?} reported by {from:?}");
+                }
                 7 if d.len() >= 3 => { // chat: one line per 1.2 s; from the start page too (then with the typed name)
                     let len = (u16::from_le_bytes([d[1], d[2]]) as usize).min(d.len() - 3);
                     let text = clean_chat(&d[3..3 + len]);
@@ -590,6 +598,13 @@ impl Game {
         let t0 = Instant::now();
         unsafe { sim_step() };
         let t1 = Instant::now();
+        // kills that involve a human: a small feed line for everyone (names are already known)
+        let nk = unsafe { sim_kill_count() };
+        if nk > 0 {
+            let ev = unsafe { std::slice::from_raw_parts(sim_kill_events(), nk as usize) };
+            for &e in ev { self.broadcast(vec![10, (e & 255) as u8, ((e >> 8) & 255) as u8]); }
+            unsafe { sim_kill_clear() };
+        }
         self.food_events();
         let tick = unsafe { sim_tick() };
         // players who just died
@@ -797,6 +812,13 @@ async fn page(app: &App, file: &str) -> Response {
     }
 }
 
+async fn asset(app: &App, file: &str, mime: &'static str) -> Response {
+    match tokio::fs::read(format!("{}/{}", app.web_root, file)).await {
+        Ok(b) => ([(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, "public, max-age=86400")], b).into_response(),
+        Err(_) => (StatusCode::NOT_FOUND, format!("{file} not found: run `./build.sh` in the repository")).into_response(),
+    }
+}
+
 async fn ws_route(ws: WebSocketUpgrade, ConnectInfo(addr): ConnectInfo<SocketAddr>, headers: HeaderMap, State(app): State<Arc<App>>) -> Response {
     // behind a reverse proxy (Caddy/nginx) the real address is in X-Forwarded-For
     let ip = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).and_then(|v| v.split(',').next()).and_then(|v| v.trim().parse().ok()).unwrap_or(addr.ip());
@@ -859,6 +881,11 @@ async fn main() {
         .route("/", get(|State(a): State<Arc<App>>| async move { page(&a, "index.html").await }))
         .route("/index.html", get(|State(a): State<Arc<App>>| async move { page(&a, "index.html").await }))
         .route("/offline.html", get(|State(a): State<Arc<App>>| async move { page(&a, "offline.html").await }))
+        .route("/manifest.webmanifest", get(|State(a): State<Arc<App>>| async move { asset(&a, "manifest.webmanifest", "application/manifest+json").await }))
+        .route("/og.png", get(|State(a): State<Arc<App>>| async move { asset(&a, "og.png", "image/png").await }))
+        .route("/icon-192.png", get(|State(a): State<Arc<App>>| async move { asset(&a, "icon-192.png", "image/png").await }))
+        .route("/icon-512.png", get(|State(a): State<Arc<App>>| async move { asset(&a, "icon-512.png", "image/png").await }))
+        .route("/apple-touch-icon.png", get(|State(a): State<Arc<App>>| async move { asset(&a, "apple-touch-icon.png", "image/png").await }))
         .route("/status", get(|State(a): State<Arc<App>>| async move {
             let s = &a.stats;
             ([(header::CONTENT_TYPE, "application/json"), (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")],

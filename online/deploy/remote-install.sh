@@ -58,7 +58,9 @@ say "install binary + pages"
 [ -x "$BIN" ] || { echo "no binary at $BIN"; exit 1; }
 [ -f "$DIR/exil-io-server" ] && cp -a "$DIR/exil-io-server" "$DIR/exil-io-server.prev"
 install -m 755 "$BIN" "$DIR/exil-io-server"
-install -m 644 "$PAGES/index.html" "$PAGES/offline.html" "$DIR/"
+for f in index.html offline.html manifest.webmanifest og.png icon-192.png icon-512.png apple-touch-icon.png; do
+  install -m 644 "$PAGES/$f" "$DIR/"
+done
 
 say "systemd unit"
 sed -e "s|^WorkingDirectory=.*|WorkingDirectory=$DIR|" \

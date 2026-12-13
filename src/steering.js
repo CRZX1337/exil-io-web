@@ -126,4 +126,64 @@ function bindSteering(canvas, params, store, playing, currentAim, onInput) {
     }
   };
 }
-if (typeof module !== 'undefined') module.exports = { createSteering };
+/* Procedural sound: no audio files, so the single-file build stays one file. The
+   context is created on the first gesture (browsers block sound before one). */
+function createSfx(enabled = true) {
+  let ctx = null, master = null, boostOsc = null, boostGain = null, noiseBuf = null;
+  const AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
+  const ensure = () => {
+    if (ctx || !AC) return ctx;
+    try {
+      ctx = new AC();
+      master = ctx.createGain(); master.gain.value = 0.16; master.connect(ctx.destination);
+      noiseBuf = ctx.createBuffer(1, Math.max(1, Math.floor(ctx.sampleRate * 0.5)), ctx.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    } catch { ctx = null; }
+    return ctx;
+  };
+  const live = () => enabled && !!ensure() && ctx.state === 'running';
+  const resume = () => { ensure(); if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {}); };
+  const tone = (f0, f1, dur, type, vol, delay = 0) => {
+    if (!live()) return;
+    const t = ctx.currentTime + delay, o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t);
+    o.frequency.exponentialRampToValueAtTime(Math.max(1, f1), t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(master); o.start(t); o.stop(t + dur + 0.02);
+  };
+  const noise = (dur, vol, cut, delay = 0) => {
+    if (!live()) return;
+    const t = ctx.currentTime + delay, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    s.buffer = noiseBuf; f.type = 'lowpass'; f.frequency.value = cut;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f).connect(g).connect(master); s.start(t); s.stop(t + dur);
+  };
+  const stopBoost = () => { if (boostGain) boostGain.gain.setTargetAtTime(0, ctx.currentTime, 0.04); };
+  const boost = (on) => {
+    if (!ensure()) return;
+    if (!boostOsc) {
+      boostOsc = ctx.createOscillator(); boostGain = ctx.createGain();
+      const f = ctx.createBiquadFilter();
+      boostOsc.type = 'sawtooth'; boostOsc.frequency.value = 62;
+      f.type = 'lowpass'; f.frequency.value = 380;
+      boostGain.gain.value = 0;
+      boostOsc.connect(f).connect(boostGain).connect(master); boostOsc.start();
+    }
+    boostGain.gain.setTargetAtTime(on && live() ? 0.055 : 0, ctx.currentTime, 0.05);
+  };
+  return {
+    resume,
+    setEnabled(v) { enabled = !!v; if (!enabled) { stopBoost(); } else resume(); },
+    eat(v) { tone(520 + 420 * v, 900 + 520 * v, 0.06, 'triangle', 0.16 + 0.18 * v); },
+    kill() { tone(520, 170, 0.18, 'sawtooth', 0.42); tone(780, 240, 0.22, 'square', 0.2, 0.03); noise(0.2, 0.32, 900); },
+    death() { tone(180, 48, 0.5, 'sawtooth', 0.4); noise(0.45, 0.3, 500); },
+    tier() { [392, 523, 659].forEach((f, i) => tone(f, f, 0.11, 'triangle', 0.26, i * 0.085)); },
+    click() { tone(340, 260, 0.04, 'square', 0.1); },
+    boost
+  };
+}
+
+if (typeof module !== 'undefined') module.exports = { createSteering, createSfx };

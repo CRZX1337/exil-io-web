@@ -69,6 +69,12 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     appPost({ t: "ready" });
   }
 
+  // Sound: procedural, created on the first gesture. The iOS app hands its setting in.
+  if (APP && params.get("sound") !== null) store.set("exil.sound", params.get("sound") === "1" ? "on" : "off");
+  const sfx = createSfx(store.get("exil.sound") !== "off");
+  addEventListener("pointerdown", () => sfx.resume(), { once: true });
+  addEventListener("keydown", () => sfx.resume(), { once: true });
+
   /* ---------------- the memory block the renderers read ---------------- */
   const NS = 160, RING = 512, RMASK = RING - 1, MAXF = 8192, INTERP = 4; // INTERP: ticks behind the newest snapshot
   const HDR = 48, MINI = HDR + NS * 48, FOOD = MINI + (NS + 4) * 16, TRAIL = (FOOD + MAXF * 8 + 15) & ~15;
@@ -217,7 +223,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   const pnames = new Array(NS).fill("");
   const botName = (s) => BOT_NAMES[(s * 7 + 3) % BOT_NAMES.length] + ["", " II", " III", " IV"][Math.min(3, Math.floor(s / BOT_NAMES.length))];
   const nameOf = (s) => (human[s] || pnames[s] ? pnames[s] || "Player" : botName(s));
-  const radius = (m) => Math.min(10 + Math.sqrt(m) * 0.45, 40);
+  const radius = (m) => Math.min(10 + Math.sqrt(m) * 0.45, 68);
   const segsFor = (m) => Math.min(14 + Math.floor(3.6 * Math.sqrt(m)), RING - 1);
   const angOf = new Float32Array(NS);
   const aimH = new Float32Array(NS), aimT = new Float32Array(NS), aimOk = new Uint8Array(NS); // heading and steering target from the server (flag 32)
@@ -654,7 +660,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   }
   function onMessage(d) {
     switch (d.getUint8(0)) {
-      case 1: WR = d.getFloat32(4, true); setStatus(`Online · ${d.getUint8(9)} player${d.getUint8(9) === 1 ? "" : "s"} playing`, "ok");
+      case 1: WR = d.getFloat32(4, true); setStatus(`Online · ${d.getUint8(9)} player${d.getUint8(9) === 1 ? "" : "s"} · AI snakes`, "ok");
         if (APP) { appPost({ t: "hello", players: d.getUint8(9) }); if (!appJoined) { appJoined = true; start(); } } break;
       case 2: onSnap(d); break;
       case 3: {
@@ -709,6 +715,14 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
         addChat(name || "Player", text);
         break;
       }
+      case 10: { // kill feed: killer, victim (255 = the world edge)
+        const killer = d.getUint8(1), victim = d.getUint8(2);
+        const kn = killer === 255 ? "The edge" : nameOf(killer), vn = nameOf(victim);
+        if (killer === me) { feed(`You cut off ${vn}`); toast("CUT OFF"); sfx.kill(); }
+        else if (victim === me) feed(`${kn} cut you off`);
+        else feed(`${kn} ✂ ${vn}`);
+        break;
+      }
       case 7:
         releaseInputs();
         setStatus("The server is full right now — try again soon, or play offline", "bad");
@@ -740,30 +754,35 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   }
   pickSkin(skinSel);
   const nameEl = $("name"); nameEl.value = store.get("exil.name") ?? "";
-  let best = +(store.get("exil.best.online") ?? 0);
+  // One best and one career across online and offline (same origin, same browser).
+  let best = Math.max(+(store.get("exil.best") ?? 0), +(store.get("exil.best.online") ?? 0));
+  const career = (() => { try { return JSON.parse(store.get("exil.career") || "{}") || {}; } catch { return {}; } })();
   // No nickname typed: a random name from the computer snakes' list, picked anew each game
   let autoName = BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)];
   const playerName = () => nameEl.value.trim() || autoName;
   let state = "menu"; // menu | play | dead
+  let lastMassOn = -1, champId = -1;
 
   // this run's numbers, for the information sheet
-  const run = { t0: 0, peak: 0, rankBest: 0, rankNow: 0, total: 0 }; let lastRun = null, grabPending = false;
+  const run = { t0: 0, peak: 0, rankBest: 0, rankNow: 0, total: 0, tier: -1 }; let lastRun = null, grabPending = false;
   function start() {
     if (!connected) return;
-    releaseInputs();
-    Object.assign(run, { t0: performance.now(), peak: 0, rankBest: 0, rankNow: 0, total: 0 }); localShot = null; touching = false;
+    releaseInputs(); sfx.click();
+    Object.assign(run, { t0: performance.now(), peak: 0, rankBest: 0, rankNow: 0, total: 0, tier: -1 }); localShot = null; touching = false; lastMassOn = -1;
     store.set("exil.name", nameEl.value.trim());
     if (!nameEl.value.trim()) autoName = BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)];
     join();
     state = "play"; document.body.classList.add("playing");
     $("menu").classList.add("hidden"); $("over").classList.add("hidden");
+    closeTut();
     requestAnimationFrame(resize); // the HUD just appeared: the minimap ring may have moved
     nameEl.blur();
   }
-  function showMenu() { document.body.classList.remove("playing"); $("over").classList.add("hidden"); $("menu").classList.remove("hidden"); requestAnimationFrame(() => { chatLog.scrollTop = chatLog.scrollHeight; }); }
+  function showMenu() { document.body.classList.remove("playing"); $("over").classList.add("hidden"); $("menu").classList.remove("hidden"); renderCareer(); requestAnimationFrame(() => { chatLog.scrollTop = chatLog.scrollHeight; }); }
   function toMenu() {
-    releaseInputs();
+    releaseInputs(); sfx.boost(false);
     if (APP) { if (params.get("home") === "1") appPost({ t: "home" }); return; }
+    if (state === "play" && !confirm("End this run and go back to the start screen?")) return;
     if (state !== "menu") sendRaw(new Uint8Array([4]));
     state = "menu"; showMenu();
   }
@@ -771,6 +790,19 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     releaseInputs();
     $("by").innerHTML = by;
     setTimeout(() => { if (state === "dead") { $("over").classList.remove("hidden"); document.body.classList.remove("playing"); } }, 900);
+  }
+  function closeTut() { const t = $("tut"); if (t) t.classList.add("hidden"); store.set("exil.seen", "1"); }
+  function renderCareer() {
+    const el = $("career"); if (!el) return;
+    el.textContent = career.runs ? `Best ${(career.best || 0).toLocaleString()} · ${career.runs} run${career.runs === 1 ? "" : "s"} · ${career.kills || 0} kill${(career.kills || 0) === 1 ? "" : "s"}` : "";
+  }
+  function shareRun() {
+    if (!lastRun) return;
+    const d = lastRun, text = `${d.length.toLocaleString()} length · ${d.kills} kill${d.kills === 1 ? "" : "s"}${d.rankNow ? ` · #${d.rankNow} of ${d.total}` : ""} — exil-io online`;
+    const url = location.href.split(/[?#]/)[0];
+    if (navigator.share) { navigator.share({ title: "exil-io", text, url }).catch(() => {}); return; }
+    if (navigator.clipboard) { navigator.clipboard.writeText(text + " " + url).then(() => toast("Copied to clipboard")).catch(() => {}); return; }
+    toast(text);
   }
   const esc = (t) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
   /* The moment of death for the information sheet: every snake as at the server's crash step
@@ -819,20 +851,29 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     if (state !== "play") return;
     state = "dead";
     const len = Math.floor(m * 10), isBest = len > best;
-    if (isBest) { best = len; store.set("exil.best.online", best); }
+    sfx.death(); sfx.boost(false);
+    if (isBest) { best = len; store.set("exil.best", best); }
     if (APP) appPost({ t: "death", len, kills: k, best });
     $("oLen").textContent = len; $("oKills").textContent = k; $("oBest").textContent = best; $("oBest").classList.toggle("new", isBest);
-    showOver(killer !== 255 ? `Crashed into <b>${esc(nameOf(killer))}</b>` : "You hit the edge of the world");
+    $("overTitle").textContent = "Run over";
+    const secs = (performance.now() - run.t0) / 1000;
+    $("runline").textContent = `${run.rankNow ? `Rank #${run.rankNow} of ${run.total} · ` : ""}${secs >= 60 ? `${Math.floor(secs / 60)} min ${Math.round(secs % 60)} s` : `${Math.round(secs)} s`}`;
+    career.runs = (career.runs || 0) + 1; career.kills = (career.kills || 0) + k;
+    career.best = Math.max(career.best || 0, len); career.seconds = (career.seconds || 0) + secs;
+    if (run.rankBest) career.rankBest = Math.min(career.rankBest || 1e9, run.rankBest);
+    store.set("exil.career", JSON.stringify(career)); renderCareer();
+    showOver(killer !== 255 ? `Cut off by <b>${esc(nameOf(killer))}</b>` : "You hit the edge of the world");
     if (localShot && performance.now() - localShot.t < 1500) deathShot.img = localShot.img; // already taken: no new copy
-    lastRun = { name: playerName(), mode: "Online", length: len, peak: Math.max(run.peak, len), best, kills: k, rankNow: run.rankNow, rankBest: run.rankBest,
-      total: run.total, killer: killer !== 255 ? nameOf(killer) : "The edge of the world", seconds: (performance.now() - run.t0) / 1000, colour: SKINS[skinSel][0],
+    lastRun = { name: playerName(), mode: "Online", daily: "", length: len, peak: Math.max(run.peak, len), best, kills: k, rankNow: run.rankNow, rankBest: run.rankBest,
+      total: run.total, killer: killer !== 255 ? nameOf(killer) : "The edge of the world", seconds: secs, colour: SKINS[skinSel][0],
       // for checking deaths: "Server's crash" means this screen never showed your head touching anything
       picture: localShot && performance.now() - localShot.t < 1500 ? "Your screen" : deathPose ? "Server's crash" : "After the crash",
       net: `Ping ${Math.round(rttMs)} ms · ahead ${Math.round(aheadNow * 1000 / 60)} ms` };
     grabPending = !(localShot && performance.now() - localShot.t < 1500); // else the next frame drawn is copied
   }
-  $("play").onclick = start; $("again").onclick = start;
+  $("play").onclick = () => start(); $("again").onclick = () => start();
   $("toStart").onclick = toMenu;
+  $("share").onclick = shareRun;
   $("sheet").onclick = () => { if (lastRun) downloadDeathSheet(lastRun); };
   $("play").disabled = true;
   nameEl.addEventListener("keydown", (e) => { if (e.key === "Enter") start(); e.stopPropagation(); });
@@ -893,10 +934,29 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   showChatState();
   for (const el of [chatTog, $("chatSend")]) el.addEventListener("pointerdown", (e) => e.preventDefault()); // keep the typing focus
   chatTog.onclick = () => { chatHidden = !chatHidden; store.set("exil.chat", chatHidden ? "off" : "on"); if (chatHidden) closeChat(); showChatState(); };
+  let muted = []; try { muted = JSON.parse(store.get("exil.muted") || "[]") || []; } catch { muted = []; }
+  let lastChatName = "";
+  function toggleMute(name) {
+    if (!name) return;
+    const i = muted.indexOf(name);
+    if (i >= 0) muted.splice(i, 1); else muted.push(name);
+    store.set("exil.muted", JSON.stringify(muted.slice(-50)));
+    addChat("", (i >= 0 ? "Unmuted " : "Muted ") + name, true);
+  }
   function addChat(name, text, sys) {
     const el = document.createElement("div");
     if (sys) el.className = "sys";
-    else { const b = document.createElement("b"); b.textContent = name + ": "; el.append(b); } // text only: nothing in a message is read as HTML
+    else {
+      if (name) lastChatName = name;
+      const b = document.createElement("b"); b.textContent = name + ": "; b.title = "Click to mute or unmute " + name;
+      b.onclick = () => toggleMute(name);
+      el.append(b);
+      if (muted.includes(name)) { // still show who spoke, so a click can bring them back
+        el.append(document.createTextNode("(muted)")); el.classList.add("muted");
+        chatLog.append(el); while (chatLog.children.length > 100) chatLog.firstChild.remove();
+        chatLog.scrollTop = chatLog.scrollHeight; return;
+      }
+    } // text only: nothing in a message is read as HTML
     el.append(document.createTextNode(text));
     const atEnd = chatLog.scrollHeight - chatLog.scrollTop - chatLog.clientHeight < 40;
     chatLog.append(el);
@@ -907,6 +967,12 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   function openChat() { if (chatHidden) return; interrupt(); chatEl.classList.add("open"); chatIn.focus(); }
   function closeChat() { chatEl.classList.remove("open"); chatIn.value = ""; chatIn.blur(); }
   function sendChat(t) {
+    if (/^\/report\b/i.test(t)) { // report the last speaker; the server log records it
+      if (!lastChatName) { addChat("", "No one to report yet.", true); return; }
+      const nb = new TextEncoder().encode(lastChatName).slice(0, 16);
+      const m = new Uint8Array(2 + nb.length); m[0] = 11; m[1] = nb.length; m.set(nb, 2); sendRaw(m);
+      addChat("", "Report sent. Thank you.", true); return;
+    }
     const now = performance.now();
     if (now - chatSentAt < 1250) { addChat("", "One message per second, please.", true); return; } // the server drops faster ones
     if (!connected || ws.readyState !== 1) { addChat("", "Not connected to the server.", true); return; }
@@ -940,6 +1006,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
       if (!usingKeys) { usingKeys = true; keyAnchorX = mx; keyAnchorY = my; }
     }
     else if (k === "p" || k === "P") $("perf").classList.toggle("off");
+    else if (k === "m" || k === "M") { const on = store.get("exil.sound") === "off"; store.set("exil.sound", on ? "on" : "off"); sfx.setEnabled(on); markSnd(); if (on) sfx.click(); }
     else if (k === "Enter" && state !== "play") start();
     else if (k === "Escape" && state !== "menu") toMenu();
     steerNow(performance.now()); // a key turn or boost goes out at once
@@ -962,17 +1029,18 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   slotCanvas.width = SLOT_W * LS; slotCanvas.height = SLOT_H * LS;
   const sc = slotCanvas.getContext("2d");
   const FONT = 'Outfit, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif';
-  function drawSlot(s, key) {
-    slotKey[s] = key;
+  function drawSlot(s, base) {
+    slotKey[s] = base + (s === champId ? "*" : "");
     sc.setTransform(LS, 0, 0, LS, 0, 0); sc.clearRect(0, 0, SLOT_W, SLOT_H);
     sc.textAlign = "center"; sc.textBaseline = "alphabetic";
     sc.shadowColor = "rgba(0,0,0,.6)"; sc.shadowBlur = 2.5; sc.shadowOffsetY = 0.5;
-    sc.font = `600 12px ${FONT}`; sc.fillStyle = "rgba(255,255,255,.92)";
+    sc.font = `600 12px ${FONT}`; sc.fillStyle = s === champId ? "#ffd166" : "rgba(255,255,255,.92)";
+    const name = (s === champId ? "★ " : "") + (human[s] ? (s === me ? playerName() : nameOf(s)) : nameOf(s));
     if (human[s]) {
-      sc.fillText(s === me ? playerName() : nameOf(s), SLOT_W / 2, SLOT_H - 6);
+      sc.fillText(name, SLOT_W / 2, SLOT_H - 6);
     } else {
       const t = tier[s];
-      sc.fillText(nameOf(s), SLOT_W / 2, SLOT_H - 17);
+      sc.fillText(name, SLOT_W / 2, SLOT_H - 17);
       sc.font = `600 9.5px ${FONT}`; sc.fillStyle = TIER_COL[t]; sc.letterSpacing = "0.6px";
       sc.fillText(`LV ${t + 1} · ${TIERS[t]}`, SLOT_W / 2, SLOT_H - 6); sc.letterSpacing = "0px";
     }
@@ -1032,21 +1100,35 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   // a double click on any edge goes back to fitting the content
   for (const h of boardEl.querySelectorAll("[data-rs]")) h.addEventListener("dblclick", () => { lbW = lbH = 0; applyLbSize(); store.set("exil.lbw", 0); store.set("exil.lbrows", 0); store.set("exil.lbh", 0); });
   let lastLb = "";
+  function feed(text) {
+    const el = $("feed"); if (!el) return;
+    const line = document.createElement("div"); line.className = "fe"; line.textContent = text;
+    el.prepend(line); while (el.children.length > 5) el.lastChild.remove();
+    setTimeout(() => { line.classList.add("out"); setTimeout(() => line.remove(), 400); }, 5200);
+  }
+  let toastTimer = 0;
+  function toast(text) {
+    const el = $("toast"); if (!el) return;
+    el.textContent = text; el.classList.add("on");
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("on"), 1400);
+  }
   function updateHud() {
+    champId = board.top.length ? board.top[0][0] : -1;
     let html = "";
     board.top.forEach(([s, t, sk, hu, m], i) => {
       const tag = s === me ? `<span class="tg you" data-l="YOU" data-s="Y"></span>` : hu ? `<span class="tg pl" data-l="PLAYER" data-s="P"></span>` : `<span class="tg t${t}" title="${TIERS[t]}" data-l="${TIERS[t]}" data-s="${TIERS[t][0]}"></span>`;
-      html += `<li class="${s === me ? "me" : ""}"><span class="n">${i + 1}</span><span class="dot" style="background:${SKINS[sk & 127][0]}"></span><span class="nm">${esc(s === me ? playerName() : hu ? pnames[s] || "Player" : botName(s))}</span>${tag}<span class="sc">${Math.floor(m * 10)}</span></li>`;
+      html += `<li class="${s === me ? "me" : ""}"><span class="n">${i + 1}</span><span class="dot" style="background:${SKINS[sk & 127][0]}"></span><span class="nm">${i === 0 ? "★ " : ""}${esc(s === me ? playerName() : hu ? pnames[s] || "Player" : botName(s))}</span>${tag}<span class="sc">${Math.floor(m * 10)}</span></li>`;
     });
     if (html !== lastLb) { lbEl.innerHTML = html; lastLb = html; if (lbH) applyLbSize(); }
     for (let s = 0; s < NS; s++) {
       if (!alive[s]) continue;
-      const key = human[s] ? "p:" + (s === me ? playerName() : pnames[s]) : "t" + tier[s];
-      if (key !== slotKey[s]) drawSlot(s, key);
+      const base = human[s] ? "p:" + (s === me ? playerName() : pnames[s]) : "t" + tier[s];
+      const key = base + (s === champId ? "*" : "");
+      if (key !== slotKey[s]) drawSlot(s, base);
     }
     if (connected && state === "menu") {
       let players = 0; for (const e of miniList) players += human[e[0]] || pnames[e[0]] ? 1 : 0;
-      setStatus(`Online · ${players} player${players === 1 ? "" : "s"} playing`, "ok");
+      setStatus(`Online · ${players} player${players === 1 ? "" : "s"} · AI snakes`, "ok");
     }
     if (state !== "play" || me < 0) return;
     $("len").textContent = Math.floor(mass[me] * 10);
@@ -1055,6 +1137,10 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
     $("rank").textContent = board.rank || "–";
     $("total").textContent = board.alive;
     $("kills").textContent = kills[me];
+    const t = mass[me] >= 15000 ? 4 : mass[me] >= 5000 ? 3 : mass[me] >= 1000 ? 2 : mass[me] >= 200 ? 1 : 0;
+    if (run.tier >= 0 && t > run.tier) { sfx.tier(); toast(`LV ${t + 1} · ${TIERS[t]}`); }
+    run.tier = t;
+    $("tier").textContent = `LV ${t + 1} · ${TIERS[t]}`;
   }
 
   /* ---------------- per-frame: interpolate, cull, fill the GPU block ---------------- */
@@ -1323,6 +1409,11 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
       predApply(dt); predStep();
     }
     lastRt = rt; interp(rt, dt);
+    if (playing && me >= 0 && alive[me]) {
+      if (lastMassOn >= 0 && mass[me] > lastMassOn + 0.01) sfx.eat(Math.min(1, (mass[me] - lastMassOn) / 5));
+      lastMassOn = mass[me];
+      sfx.boost(!!boost[me]);
+    } else sfx.boost(false);
     if (rtts.length >= 3 && Math.abs(aheadNow - aheadSent) > 0.5) sendDelay();
     if (pred.on) { const [px, py] = predShown(); hx[me] = px; hy[me] = py; ha[me] = pred.a; shown[me] = 1; layTrail(me, pred.x, pred.y); }
     // camera, exactly like offline
@@ -1370,6 +1461,15 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
       perfT = 0; fpsN = 0; prepMs = drawMs = 0; bytesIn = 0;
     }
   }
+  const advBtn = $("advBtn"), adv = $("adv");
+  if (advBtn && adv) advBtn.onclick = () => { const open = adv.hidden; adv.hidden = !open; advBtn.setAttribute("aria-expanded", String(open)); sfx.click(); };
+  const sndEl = $("snd");
+  const markSnd = () => { if (!sndEl) return; const on = store.get("exil.sound") !== "off"; for (const b of sndEl.querySelectorAll("button")) b.setAttribute("aria-pressed", String((b.dataset.s === "on") === on)); };
+  if (sndEl) for (const b of sndEl.querySelectorAll("button")) b.onclick = () => { const on = b.dataset.s === "on"; store.set("exil.sound", on ? "on" : "off"); sfx.setEnabled(on); markSnd(); if (on) sfx.click(); };
+  markSnd();
+  renderCareer();
+  if (!APP && !store.get("exil.seen") && params.get("tut") !== "0") $("tut").classList.remove("hidden");
+  $("tutOk").onclick = () => { store.set("exil.seen", "1"); closeTut(); sfx.click(); };
   resize();
   connect();
   window.__exil = { renderer: () => R.name, get device() { return R.device; }, state: () => ({ connected, me, state, foodHigh, alive: [...alive].reduce((a, b) => a + b, 0) }),

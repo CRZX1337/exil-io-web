@@ -19,9 +19,16 @@
 <meta property="og:title" content="exil-io – open-source slither.io-style snake game, play now">
 <meta property="og:description" content="Eat, grow and cut off 60 AI snakes, from Rookie to Legend. Free, open source, instant in your browser, and light enough for any device.">
 <meta property="og:site_name" content="exil-io">
-<meta name="twitter:card" content="summary">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="exil-io – open-source slither.io-style snake game, play now">
 <meta name="twitter:description" content="Eat, grow and cut off 60 AI snakes, from Rookie to Legend. Free, open source, instant in your browser, and light enough for any device.">
+<meta name="twitter:image" content="https://crzx.space/exil-io/og.png">
+<meta property="og:image" content="https://crzx.space/exil-io/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='11' fill='%230a0612'/%3E%3Cpath d='M24 8a16 16 0 1 1-13.9 8' fill='none' stroke='%23ff3d81' stroke-width='7' stroke-linecap='round'/%3E%3Ccircle cx='14.8' cy='10.9' r='5.8' fill='%23ffa14a'/%3E%3C/svg%3E">
 <!-- structured data: lets search engines show it as a game -->
 <script type="application/ld+json">
@@ -489,16 +496,47 @@ body.app #toStart[hidden] { display: none; }
   #stats { min-width: 0; padding: 9px 12px; }
   #stats .big { font-size: 24px; }
 }
+  /* --- 2026: feel, feed, onboarding, settings --- */
+  .feed { position: fixed; top: max(14px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 8; display: flex; flex-direction: column; gap: 5px; pointer-events: none; width: min(420px, 86vw); }
+  .feed .fe { font: 600 12.5px/1.4 Inter, system-ui, sans-serif; color: #f3e9ff; background: rgba(10,6,18,.78); border: 1px solid rgba(255,255,255,.1); border-radius: 10px; padding: 7px 11px; text-align: center; box-shadow: 0 8px 30px rgba(0,0,0,.35); transition: opacity .35s, transform .35s; }
+  .feed .fe.out { opacity: 0; transform: translateY(-6px); }
+  .toast { position: fixed; left: 50%; top: 38%; transform: translate(-50%,-50%) scale(.9); z-index: 9; padding: 12px 22px; border-radius: 14px; font: 800 22px/1 'Bricolage Grotesque', system-ui, sans-serif; letter-spacing: .06em; color: #1a0710; background: linear-gradient(90deg,#ffd166,#ff8a3d); box-shadow: 0 18px 50px rgba(255,90,60,.4); opacity: 0; pointer-events: none; transition: opacity .18s, transform .18s; }
+  .toast.on { opacity: 1; transform: translate(-50%,-50%) scale(1); }
+  #stats .tier { font: 700 10px/1.2 Inter, system-ui, sans-serif; letter-spacing: .14em; color: #ffd166; margin-top: 5px; text-transform: uppercase; }
+  .career { margin: -8px 0 4px; font: 600 12px/1.4 Inter, system-ui, sans-serif; color: var(--dim); text-align: center; }
+  .career:empty { display: none; }
+  .advBtn { width: 100%; min-height: 40px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255,255,255,.05); color: var(--text); font: 600 13px/1 inherit; cursor: pointer; }
+  .advBtn:hover { background: rgba(255,255,255,.1); }
+  .adv { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
+  .adv[hidden] { display: none; }
+  #daily { color: #ffd166; border: 1px solid rgba(251,191,36,.35); background: rgba(251,191,36,.08); }
+  #tut { z-index: 30; background: rgba(4,2,8,.72); transition: none; }
+  #tut:not(.hidden) { z-index: 100; background: rgba(4,2,8,.78) !important; opacity: 1 !important; visibility: visible !important; transition: none !important; }
+  .tut { max-width: 470px; text-align: left; animation: none !important; }
+  #tut:not(.hidden) .card { position: relative; z-index: 1; background: #130c1e !important; opacity: 1 !important; animation: none !important; box-shadow: 0 30px 80px rgba(0,0,0,.55); }
+  #tut:not(.hidden)::before { content: ""; position: fixed; inset: 0; z-index: 0; background: rgba(4,2,8,.78); }
+  #menu .card { background-color: rgba(12,8,20,.88); backdrop-filter: blur(10px); }
+  #over .card { background: rgba(12,8,20,.94) !important; backdrop-filter: blur(10px); }
+  #daily { display: inline-block; margin-top: 12px; padding: 0 0 2px; font: 600 13px/1 inherit; font-family: inherit; color: var(--accent2); background: none; border: 0; border-bottom: 1px solid rgba(56,189,248,.35); cursor: pointer; }
+  #daily:hover { color: #fff; }
+  .tut h2 { font-size: 24px; margin-bottom: 8px; }
+  .tut ul { margin: 10px 0 18px; padding-left: 20px; color: var(--text); font-size: 14px; line-height: 1.65; }
+  .tut li { margin-bottom: 7px; }
+  .tut b { color: #ffd166; }
+  .runline { color: var(--dim); font-size: 13px; margin: 8px 0 14px; font-variant-numeric: tabular-nums; }
 </style>
 </head>
 <body>
 <canvas id="gl"></canvas>
 <div id="stick" aria-hidden="true"><i id="stickKnob"></i></div>
+<div id="feed" class="feed" aria-live="polite"></div>
+<div id="toast" class="toast" aria-live="polite"></div>
 
 <div id="perf" class="hud glass off"></div>
 <div id="stats" class="hud game glass">
   <div class="label">Length</div>
   <div class="big" id="len">10</div>
+  <div class="tier" id="tier">LV 1 · ROOKIE</div>
   <div class="sub">Rank <b id="rank">–</b> of <b id="total">–</b> · Kills <b id="kills">0</b></div>
 </div>
 <div id="board" class="hud glass"><h3>Leaderboard<span class="lbsz"><button data-d="-1" title="Smaller leaderboard" aria-label="Smaller leaderboard">−</button><button data-d="1" title="Bigger leaderboard" aria-label="Bigger leaderboard">+</button><button id="lbX" title="Hide the leaderboard" aria-label="Hide or show the leaderboard">×</button></span></h3><ol id="lb"></ol><div class="lbE" data-rs="w" title="Drag to resize (double-click: fit)"></div><div class="lbE" data-rs="s" title="Drag to resize (double-click: fit)"></div><div id="lbGrip" data-rs="ws" title="Drag to resize (double-click: fit)"></div></div>
@@ -512,38 +550,65 @@ body.app #toStart[hidden] { display: none; }
     <input id="name" maxlength="16" placeholder="Your nickname (blank: a random one)" autocomplete="off" spellcheck="false">
     <div class="skins" id="skins" role="group" aria-label="Skin"></div>
     <button class="play" id="play">PLAY</button>
+    <button class="mode" id="daily">Daily arena</button>
     <a class="mode" id="toOnline" href="./">← Play online with others</a>
     <script>if (location.hostname.endsWith("github.io")) document.getElementById("toOnline").href = "https://crzx.space/exil-io/"; // GitHub copy: the online game is on crzx.space</script>
     <a class="mode dl" id="dl" href="offline.html" download="exil-io-offline.html">⬇ Download to play without internet</a>
-    <div class="keys"><span class="nw"><kbd>Mouse</kbd> steer</span> · <span class="nw"><kbd>Click</kbd>/<kbd>Space</kbd> boost</span><br><span class="nw"><kbd>←</kbd><kbd>→</kbd> steer with keys</span> · <span class="nw">Touch: drag or joystick</span>, <span class="nw">2 fingers boost</span> · <span class="nw"><kbd>P</kbd> perf</span></div>
-    <div class="rsw" id="qsw" role="group" aria-label="Quality">
-      <span>Quality</span>
-      <button data-q="sharp">Sharp</button><button data-q="balanced">Balanced</button><button data-q="fast">Fast</button>
+    <div class="career" id="career"></div>
+    <div class="keys"><span class="nw"><kbd>Mouse</kbd> steer</span> · <span class="nw"><kbd>Click</kbd>/<kbd>Space</kbd> boost</span><br><span class="nw"><kbd>←</kbd><kbd>→</kbd> steer with keys</span> · <span class="nw">Touch: drag or joystick</span>, <span class="nw">2 fingers boost</span> · <span class="nw"><kbd>P</kbd> perf</span> · <span class="nw"><kbd>M</kbd> sound</span></div>
+    <button class="advBtn" id="advBtn" aria-expanded="false">⚙ Settings &amp; graphics</button>
+    <div class="adv" id="adv" hidden>
+      <div class="rsw" id="qsw" role="group" aria-label="Quality">
+        <span>Quality</span>
+        <button data-q="sharp">Sharp</button><button data-q="balanced">Balanced</button><button data-q="fast">Fast</button>
+      </div>
+      <div class="rsw" id="rsw" role="group" aria-label="Renderer">
+        <span>Renderer</span>
+        <button data-r="auto">Auto</button><button data-r="webgpu">WebGPU</button><button data-r="webgl">WebGL</button>
+      </div>
+      <div class="rsw" id="csw" role="group" aria-label="Controls">
+        <span>Controls</span>
+        <button data-c="drag">Drag</button><button data-c="stick">Joystick</button>
+      </div>
+      <div class="rsw" id="snd" role="group" aria-label="Sound">
+        <span>Sound</span>
+        <button data-s="on">On</button><button data-s="off">Off</button>
+      </div>
+      <div class="rsw" id="dif" role="group" aria-label="Bots">
+        <span>Bots</span>
+        <button data-d="0">Relaxed</button><button data-d="1">Normal</button><button data-d="2">Brutal</button>
+      </div>
+      <div class="tech"><span id="tech"></span> · now: <span id="rnow">…</span></div>
     </div>
-    <div class="rsw" id="rsw" role="group" aria-label="Renderer">
-      <span>Renderer</span>
-      <button data-r="auto">Auto</button><button data-r="webgpu">WebGPU</button><button data-r="webgl">WebGL</button>
-    </div>
-    <div class="rsw" id="csw" role="group" aria-label="Controls">
-      <span>Controls</span>
-      <button data-c="drag">Drag</button><button data-c="stick">Joystick</button>
-    </div>
-    <div class="tech"><span id="tech"></span> · now: <span id="rnow">…</span></div>
     <div class="slow" id="slowNote" hidden></div>
+  </div>
+</div>
+
+<div id="tut" class="screen hidden">
+  <div class="card glass tut">
+    <h2>How to play</h2>
+    <ul>
+      <li><b>Steer</b> with the mouse, ← → or a drag. Your snake follows the pointer.</li>
+      <li><b>Boost</b> with click, Space or a second finger. It costs length.</li>
+      <li><b>Cut off</b> other snakes: their head must hit your body. Your head must not hit anything.</li>
+      <li>Grow at the middle: big snakes live there. A 2.5 second shield covers your spawn.</li>
+    </ul>
+    <button class="play" id="tutOk">GOT IT</button>
   </div>
 </div>
 
 <div id="over" class="screen hidden">
   <div class="card glass over">
-    <h2>You were eaten</h2>
+    <h2 id="overTitle">Run over</h2>
     <p class="by" id="by"></p>
+    <p class="runline" id="runline"></p>
     <div class="grid3">
       <div><b id="oLen">0</b><span>Length</span></div>
       <div><b id="oKills">0</b><span>Kills</span></div>
       <div><b id="oBest">0</b><span>Best</span></div>
     </div>
     <button class="play" id="again">PLAY AGAIN</button>
-    <div class="overBtns"><button id="toStart">Start screen</button><button id="sheet" title="A picture with this run's numbers and the moment you died">⬇ Information sheet</button></div>
+    <div class="overBtns"><button id="toStart">Start screen</button><button id="share" title="Share this run">Share result</button><button id="sheet" title="A picture with this run's numbers and the moment you died">⬇ Sheet</button></div>
     <div class="keys"><kbd>Enter</kbd> to respawn · <kbd>Esc</kbd> start screen</div>
   </div>
 </div>

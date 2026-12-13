@@ -92,7 +92,7 @@ typedef struct {
   float dcx, dcy; /* heading as a unit vector (no trig per step) */
   i32 n, alive, boost, wantBoost, skin, kills, target, tier, near, orbit, seen; /* seen: drawn last frame */
   i32 mid;   /* drawn to the middle (see midBound): decided at spawn, likelier the higher its level */
-  float rushT;
+  float rushT, inv; /* inv: spawn protection, seconds */
   u32 pc; /* trail points pushed so far (monotonic across lives) */
   u32 tail; /* oldest trail point linked into the body grid: [tail, pc) are linked */
   float phx, phy; u32 ppc; /* state before the last fixed step (render interpolation) */
@@ -134,11 +134,15 @@ static const float T_LOOK[5] = {0.6f, 1.f, 1.2f, 1.45f, 1.8f};    /* probe reach
 static const float T_AGGR[5] = {0.f, 0.25f, 0.6f, 1.f, 0.25f};    /* hunting appetite (legends survive by staying calm) */
 static const float T_NOISE[5] = {0.35f, 0.12f, 0.04f, 0.f, 0.f};  /* steering sloppiness */
 /* The "dumb equation" used out of the player's view: growth and death odds by tier */
-static const float T_GROW[5] = {0.05f, 0.3f, 1.3f, 3.2f, 5.f};    /* mass/s */
+static const float T_GROW[5] = {0.05f, 0.3f, 1.3f, 4.5f, 24.f};   /* mass/s */
 static const float T_RISK[5] = {1.f / 35, 1.f / 90, 1.f / 400, 1.f / 6000, 0.f}; /* deaths/s */
-static const float T_CAP[5] = {150.f, 450.f, 1500.f, 3500.f, 6000.f};
-static const float T_MASS0[5] = {10.f, 10.f, 30.f, 120.f, 1500.f}; /* spawn mass: base */
-static const float T_MASS[5] = {40.f, 150.f, 450.f, 1200.f, 2500.f}; /*   + spread */
+/* The legend tier is the top of the ladder: it spawns at 15 000-27 000 mass
+   (150 000-270 000 on screen) and grows to 30 000 (300 000). A kill pays about
+   40% of its mass, so two or three big kills can put a player near the top. */
+static const float T_CAP[5] = {150.f, 450.f, 1800.f, 6000.f, 30000.f};
+static const float T_MASS0[5] = {10.f, 10.f, 30.f, 120.f, 15000.f}; /* spawn mass: base */
+static const float T_MASS[5] = {40.f, 150.f, 450.f, 1200.f, 12000.f}; /*   + spread */
+#define RADIUS_MAX 68.f
 
 /* cos/sin of k*spread for k = -half..half (steering candidates), filled in init() */
 static float ROT[13 * 2], ROT_WIDE[7 * 2];
@@ -204,7 +208,7 @@ static short fix(float v) { v *= 2.f; v += v >= 0 ? 0.5f : -0.5f; return (short)
 #define TY(s, j) UQ(tr[s][(S[s].pc - 1u - (u32)(j)) & RMASK][1])
 
 /* growth curves (slow on purpose: size is earned) */
-static float radiusFor(float m) { return minf(10.f + sqrtf_(m) * 0.45f, 40.f); }
+static float radiusFor(float m) { return minf(10.f + sqrtf_(m) * 0.45f, RADIUS_MAX); }
 static i32 segsFor(float m) { i32 n = 14 + (i32)(3.6f * sqrtf_(m)); return n > MAXSEG ? MAXSEG : n; }
 
 /* ---------- spatial hash ---------- */
@@ -420,6 +424,10 @@ static float spawnFit(i32 self, float x, float y, float cx, float cy, float len)
   return c;
 }
 
+/* Two bots that respawn near a player who just started, so the first minute is not
+   an empty field. Set by spawnPlayer; consumed by spawnSnake. */
+static i32 warm = 0;
+
 static void spawnSnake(i32 s, float mass, i32 skin) {
   i32 bot = s != 0;
   i32 mid = bot && frand() < MID_CHANCE[S[s].tier]; /* (spawnBot sets the level first) */
@@ -427,6 +435,10 @@ static void spawnSnake(i32 s, float mass, i32 skin) {
   float x = 0, y = 0, bx = 0, by = 0, bc = -1.f, ba = 0.f, len = (float)segsFor(mass) * radiusFor(mass) * 0.42f;
   for (i32 t = 0; t < 40; t++) { /* the first spot at least SPAWN_GAP from everyone, else the roomiest tried */
     if (!bot) randomRing(WR * 0.72f, WR * 0.86f, &x, &y); /* player: outer rim */
+    else if (warm > 0) { /* just outside the new player's view: swims in within seconds */
+      float a = frand() * TAU, d = 2600.f + frand() * 800.f;
+      x = focX + cosf_(a) * d; y = focY + sinf_(a) * d;
+    }
     else if (mid && S[s].tier >= 3) randomRing(WR * 0.08f, WR * 0.33f, &x, &y); /* elites and legends bound for the middle start in it */
     else randomRing(WR * 0.4f, WR * 0.88f, &x, &y);     /* bots: anywhere but the middle */
     float dx = x - focX, dy = y - focY;
@@ -436,9 +448,11 @@ static void spawnSnake(i32 s, float mass, i32 skin) {
     if (c >= SPAWN_GAP) break;
   }
   x = bx; y = by;
+  if (bot && warm > 0) warm--;
   k->ang = k->tang = ba; k->dcx = cosf_(k->ang); k->dcy = sinf_(k->ang);
   k->mass = mass; k->r = radiusFor(mass); k->spacing = k->r * 0.42f; k->n = segsFor(mass);
   k->skin = skin; k->kills = 0; k->boost = k->wantBoost = 0; k->mid = mid;
+  k->inv = s == 0 ? 2.5f : 0.f;
   k->dropT = k->dropMass = 0; k->aiT = 0; k->huntT = 0; k->target = -1; k->near = 1; k->rushT = 0; k->orbit = 1;
   k->tx = x; k->ty = y; k->hx = x; k->hy = y;
   /* lay a full ring of trail behind the head; pc keeps counting so nodes from a
@@ -455,9 +469,13 @@ static void spawnSnake(i32 s, float mass, i32 skin) {
   syncBody(s);
 }
 
+typedef struct { i32 killer, victim; } KillEv;
+static KillEv kev[16]; static i32 nkev;
+
 static void killSnake(i32 s, i32 killer) {
   Snake *k = &S[s];
   if (!k->alive) return;
+  if (killer >= 0 && (s == 0 || killer == 0) && nkev < 16) kev[nkev++] = (KillEv){killer, s};
   k->alive = 0;
   unlinkBody(s);
   if (k->near) {
@@ -498,7 +516,7 @@ static void moveSnake(i32 s, float dt) {
   }
 
   float sq = sqrtf_(k->mass); /* one sqrt for both growth curves */
-  k->r = minf(10.f + sq * 0.45f, 40.f);
+  k->r = minf(10.f + sq * 0.45f, RADIUS_MAX);
   k->spacing = k->r * 0.42f;
   i32 want = 14 + (i32)(3.6f * sq); if (want > MAXSEG) want = MAXSEG;
   k->n = want; /* the body grid follows in syncBody below */
@@ -527,7 +545,7 @@ static i32 hitTest(i32 s) {
      only, a big head could cover most of a small snake's width and turn away alive: it
      looked like running through the small snake's trap.) */
   float R = k->r, sx = hx + k->dcx * R * 0.75f, sy = hy + k->dcy * R * 0.75f; /* search around the middle of the possible front points */
-  FOR_CELLS(sx, sy, R * 0.25f + 40.f * 0.8f, c) /* 40 = largest radius */
+  FOR_CELLS(sx, sy, R * 0.25f + RADIUS_MAX * 0.8f, c) /* largest radius */
     for (i32 i = gHead[c]; i >= 0; i = gNext[i]) {
       i32 o = i / RING;
       if (o == s) continue;
@@ -750,12 +768,22 @@ static void farThink(i32 s, float dt) {
   if (frand() < T_RISK[k->tier] * dt) killSnake(s, -1);
 }
 
+/* Difficulty: 0 relaxed, 1 normal, 2 brutal. It changes the level mix of new bots
+   (and how many legends may live at once), not the rules. */
+static i32 diff = 1;
+EXPORT("setDifficulty") void setDifficulty(i32 d) { diff = d < 0 ? 0 : d > 2 ? 2 : d; }
+
 static void spawnBot(i32 s) {
   float r = frand(), t = frand();
   i32 legends = 0;
   for (i32 o = 1; o < NS; o++) legends += S[o].alive && S[o].tier == LEGEND;
-  /* rookie 30%, casual 28%, hunter 20%, elite 12%, legend 10% (at most 6 alive at once) */
-  i32 tier = r < 0.30f ? 0 : r < 0.58f ? 1 : r < 0.78f ? 2 : r < 0.90f || legends >= 6 ? 3 : LEGEND;
+  /* normal: rookie 30%, casual 28%, hunter 20%, elite 12%, legend 10% (at most 6 alive) */
+  i32 tier;
+  if (diff == 0) tier = r < 0.48f ? 0 : r < 0.76f ? 1 : r < 0.91f ? 2 : r < 0.985f ? 3 : LEGEND;
+  else if (diff == 2) tier = r < 0.14f ? 0 : r < 0.34f ? 1 : r < 0.58f ? 2 : r < 0.80f ? 3 : LEGEND;
+  else tier = r < 0.30f ? 0 : r < 0.58f ? 1 : r < 0.78f ? 2 : r < 0.90f ? 3 : LEGEND;
+  i32 maxLeg = diff == 0 ? 1 : diff == 2 ? 10 : 6;
+  if (tier == LEGEND && legends >= maxLeg) tier = 3;
   S[s].tier = tier;
   spawnSnake(s, T_MASS0[tier] + t * t * T_MASS[tier], tier == LEGEND ? 11 : (i32)(rnd() % 11));
 }
@@ -785,6 +813,7 @@ static void step(float dt) {
   for (i32 s = 0; s < NS; s++) {
     Snake *k = &S[s];
     if (!k->alive) continue;
+    if (k->inv > 0.f) k->inv -= dt;
     float dx = k->hx - focX, dy = k->hy - focY, R = focR + k->r * 2.f;
     k->near = s == 0 || dx * dx + dy * dy < R * R;
     if (k->near || k->seen) moveSnake(s, dt); /* anything on screen moves every step */
@@ -795,7 +824,7 @@ static void step(float dt) {
   for (i32 s = 0; s < NS; s++) {
     if (!S[s].alive || !S[s].near) continue;
     i32 h = hitTest(s);
-    if (h != -1) { deaths[nd++] = s; deaths[nd++] = h; }
+    if (h != -1 && S[s].inv <= 0.f) { deaths[nd++] = s; deaths[nd++] = h; }
   }
   for (i32 i = 0; i < nd; i += 2) killSnake(deaths[i], deaths[i + 1] >= 0 ? deaths[i + 1] : -1);
 
@@ -821,7 +850,7 @@ static void step(float dt) {
 EXPORT("init") void init(u32 seed, i32 bots) {
   rs = seed ? seed : 1u;
   NS = bots + 1 > MAXS ? MAXS : bots + 1;
-  nfree = 0; foodHigh = 0; tick = 0; playerKiller = -1;
+  nfree = 0; foodHigh = 0; tick = 0; playerKiller = -1; nkev = 0; warm = 0;
   for (i32 i = 0; i < MAXF; i++) { F[i].v = 0; fCell[i] = -1; }
   __builtin_memset(fHead, 0xff, sizeof fHead); __builtin_memset(fBits, 0, sizeof fBits); /* every cell empty */
   for (i32 s = 0; s < MAXS; s++) S[s].alive = 0;
@@ -837,10 +866,19 @@ EXPORT("init") void init(u32 seed, i32 bots) {
 
 static float camX, camY;
 EXPORT("spawnPlayer") void spawnPlayer(i32 skin) {
-  S[0].tier = 0; spawnSnake(0, 10.f, skin); playerKiller = -1;
+  S[0].tier = 0; spawnSnake(0, 16.f, skin); playerKiller = -1; /* 16: boost works from the first second */
   camX = focX = S[0].hx; camY = focY = S[0].hy;
+  /* two bots come to the new player instead of leaving him alone in an empty field */
+  warm = 2;
+  for (i32 s = 1; s <= 2; s++) { if (S[s].alive) killSnake(s, -1); S[s].respawnT = 0.25f * (float)s; }
   refillFood(); /* also re-centres the collision window on the new view at once */
 }
+
+/* Kill events since the page last read them: [killer, victim] pairs. The page clears
+   them after building its feed. */
+EXPORT("eventsPtr") KillEv *eventsPtr(void) { return kev; }
+EXPORT("eventsCount") i32 eventsCount(void) { return nkev; }
+EXPORT("eventsClear") void eventsClear(void) { nkev = 0; }
 /* Fill food around a new focus at once (spawn, respawn, menu). */
 static void refillFood(void) { rebuild(); for (i32 t = 0; t < 400; t++) maintainFood(64); }
 EXPORT("killPlayer") void killPlayer(void) { S[0].alive = 0; unlinkBody(0); }
